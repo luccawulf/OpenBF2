@@ -1,7 +1,10 @@
 // [CHOSEN, not recovered] SDL implementation of the shared native client host.
 // https://github.com/kr4uzi/OpenBF2/issues/36; docs/linux-vulkan-client.md.
 // Physical keys use BF2 DIK codes; renderer handles are borrowed SDL_Window pointers.
-#if defined(__linux__) && defined(BF2_LINUX_CLIENT) && !DEDICATED
+// [CHOSEN, not recovered] The iOS port (ios/README.md) uses this host too (BF2_IOS_CLIENT): its
+// arms below draw through the port's Metal view instead of Vulkan, keep the window full screen,
+// and make Command-period Esc (iPad keyboards have no Esc key).
+#if ((defined(__linux__) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT)) && !DEDICATED
 #include "../Host/ClientHost.h"
 #include "../Host/KeyMap.h"
 #include "../Host/Gamepad.h"
@@ -9,6 +12,10 @@
 #include "../InputScript.h"
 #include "ClientFilePaths.h"
 #include <SDL3/SDL.h>
+#if defined(BF2_IOS_CLIENT)
+#include "IosMetalView.h"
+#include <pthread.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <codecvt>
@@ -175,6 +182,11 @@ void updatePads()
 struct ClientHost::Impl : inputscript::IInputScriptSink
 {
     SDL_Window* window = nullptr;
+#if defined(BF2_IOS_CLIENT)
+    void* metalView = nullptr;      // the renderer's UIView (ios/IosMetalView.mm)
+    bool periodIsEsc = false;       // Command-period went down as Esc
+    int loggedKeys = 0;
+#endif
     int width = 0, height = 0, cursorCount = 0;
     bool initialized = false, quit = false, focused = false, relative = false, hidden = false;
     bool enter[2] = {}, enterPressed = false;
@@ -288,7 +300,29 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
         const SDL_MouseMotionEvent motion = pendingMotion;
         sendMotion(motion);
     }
+#if defined(BF2_IOS_CLIENT)
+    // Command-period is Esc, as on iPadOS: its key-up stays Esc even if Command was let go first.
+    void event(SDL_Event event)
+    {
+        if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+            if (event.key.scancode == SDL_SCANCODE_PERIOD && ((event.key.mod & SDL_KMOD_GUI) || (!event.key.down && periodIsEsc))) {
+                periodIsEsc = event.key.down;
+                event.key.scancode = SDL_SCANCODE_ESCAPE;
+                event.key.key = SDLK_ESCAPE;
+                event.key.mod = SDL_KMOD_NONE;
+            }
+            if (event.key.down && !event.key.repeat && loggedKeys < 40) {
+                std::fprintf(stderr, "[iOS input] key %s (mod 0x%x)%s\n", SDL_GetScancodeName(event.key.scancode),
+                             static_cast<unsigned>(event.key.mod), ++loggedKeys == 40 ? " (no more key lines)" : "");
+                std::fflush(stderr);
+            }
+        }
+        handle(event);
+    }
+    void handle(const SDL_Event& event)
+#else
     void event(const SDL_Event& event)
+#endif
     {
         if (scripted && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
             event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_MOTION ||
@@ -475,16 +509,30 @@ bool ClientHost::initApplication()
 bool ClientHost::createWindow(const HostWindowDesc& desc)
 {
     if (hasWindow() || !initApplication() || desc.width <= 0 || desc.height <= 0) return false;
+#if defined(BF2_IOS_CLIENT)
+    // The window always fills the screen; the game's resolution is the Metal layer's drawable
+    // size, which the layer scales to the screen.
+    m_impl->window = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height,
+                                     SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    if (!m_impl->window) { report("create window"); return false; }
+    m_impl->metalView = openbf2ios::createMetalView(m_impl->window);
+    if (!m_impl->metalView) { SDL_DestroyWindow(m_impl->window); m_impl->window = nullptr; return false; }
+    std::fprintf(stderr, "[iOS] window for a %dx%d game (%s requested)\n", desc.width, desc.height,
+                 desc.fullscreen ? "full screen" : "a window");
+#else
     m_impl->window = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height,
                                      SDL_WINDOW_VULKAN | (desc.fullscreen ? SDL_WINDOW_FULLSCREEN : 0) |
                                      (m_impl->scriptedFocus ? SDL_WINDOW_NOT_FOCUSABLE : 0));
     if (!m_impl->window) { report("create window"); return false; }
     if (desc.fullscreen) applyFullscreenMode(m_impl->window, desc.width, desc.height);
+#endif
     m_impl->width = desc.width;
     m_impl->height = desc.height;
     m_impl->hidden = desc.hideCursor;
     m_impl->quit = false;
+#if !defined(BF2_IOS_CLIENT)
     if (!desc.fullscreen) SDL_SetWindowPosition(m_impl->window, desc.x, desc.y);
+#endif
     if (!SDL_StartTextInput(m_impl->window)) { report("start text input"); destroyWindow(); return false; }
     setCursorShape(HostCursorArrow);
     m_impl->focus((SDL_GetWindowFlags(m_impl->window) & SDL_WINDOW_INPUT_FOCUS) != 0);
@@ -496,13 +544,21 @@ void ClientHost::destroyWindow()
     m_impl->scriptedFocus = false;
     m_impl->focus(false);
     SDL_StopTextInput(m_impl->window);
+#if defined(BF2_IOS_CLIENT)
+    openbf2ios::destroyMetalView(m_impl->metalView);
+    m_impl->metalView = nullptr;
+#endif
     SDL_DestroyWindow(m_impl->window);
     m_impl->window = nullptr;
     m_impl->relative = false;
     m_impl->width = m_impl->height = 0;
 }
 bool ClientHost::hasWindow() const { return m_impl->window != nullptr; }
+#if defined(BF2_IOS_CLIENT)
+void* ClientHost::rendererWindowHandle() const { return m_impl->metalView; } // a UIView with a CAMetalLayer
+#else
 void* ClientHost::rendererWindowHandle() const { return m_impl->window; }
+#endif
 int ClientHost::clientWidth() const { return m_impl->width; }
 int ClientHost::clientHeight() const { return m_impl->height; }
 void ClientHost::show(bool visible)
@@ -517,6 +573,13 @@ void ClientHost::setTitle(const std::string& title) { if (hasWindow() && !SDL_Se
 void ClientHost::resizeClient(int width, int height)
 {
     if (!hasWindow() || width <= 0 || height <= 0) return;
+#if defined(BF2_IOS_CLIENT)
+    // The window stays full screen; only the game's resolution (the drawable) changes.
+    m_impl->width = width;
+    m_impl->height = height;
+    m_impl->dispatch([=](IHostEventListener& listener) { listener.onResize(width, height, false); });
+    return;
+#endif
     if (isFullscreen()) {
         applyFullscreenMode(m_impl->window, width, height);
         if (!SDL_SyncWindow(m_impl->window)) report("sync fullscreen mode");
@@ -528,6 +591,10 @@ void ClientHost::resizeClient(int width, int height)
 void ClientHost::setFullscreen(bool fullscreen)
 {
     if (!hasWindow()) return;
+#if defined(BF2_IOS_CLIENT)
+    (void)fullscreen; // always full screen
+    return;
+#endif
     if (fullscreen) applyFullscreenMode(m_impl->window, m_impl->width, m_impl->height);
     if (!SDL_SetWindowFullscreen(m_impl->window, fullscreen)) { report("fullscreen"); return; }
     if (!fullscreen && !SDL_SetWindowSize(m_impl->window, m_impl->width, m_impl->height)) report("restore window size");
@@ -545,8 +612,14 @@ bool ClientHost::pumpEvents()
     m_impl->updateCursor();
     return m_impl->quit;
 }
+#if defined(BF2_IOS_CLIENT)
+// [CHOSEN, not recovered] iOS port: keep UIKit's run loop turning during long loads, as the Cocoa
+// host keeps the window server's; the events wait in SDL's queue for the next pump.
+void ClientHost::serviceWhileBusy() { if (pthread_main_np()) SDL_PumpEvents(); }
+#else
 // [CHOSEN, not recovered] ClientHost.h: the macOS loading service has no Linux counterpart yet.
 void ClientHost::serviceWhileBusy() {}
+#endif
 bool ClientHost::waitEvents(double seconds)
 {
     SDL_Event event;
@@ -687,6 +760,24 @@ bool ClientHost::getClipboardText(std::string& text) const
 std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
 {
     std::vector<HostDisplayModeInfo> result;
+#if defined(BF2_IOS_CLIENT)
+    // The game's resolutions on iOS: the classic 4:3 sizes, the screen's size in points and its
+    // full pixels (an iPad Pro 10.5: 1112x834 and 2224x1668), each scaled to the screen.
+    int pointsW = 0, pointsH = 0, pixelsW = 0, pixelsH = 0;
+    openbf2ios::screenSizes(pointsW, pointsH, pixelsW, pixelsH);
+    const HostDisplayModeInfo modes[] = {{800, 600, 60, 32}, {1024, 768, 60, 32},
+        {pointsW, pointsH, 60, 32}, {pixelsW, pixelsH, 60, 32}};
+    for (const HostDisplayModeInfo& mode : modes) {
+        if (mode.width <= 0 || mode.height <= 0) continue;
+        if (std::find_if(result.begin(), result.end(), [&](const HostDisplayModeInfo& m) {
+            return m.width == mode.width && m.height == mode.height;
+        }) == result.end()) result.push_back(mode);
+    }
+    std::sort(result.begin(), result.end(), [](const HostDisplayModeInfo& a, const HostDisplayModeInfo& b) {
+        return a.width != b.width ? a.width < b.width : a.height < b.height;
+    });
+    return result;
+#endif
     int count = 0;
     SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
     for (int i = 0; i < count; ++i) {
@@ -700,6 +791,11 @@ std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
 }
 HostDisplayModeInfo ClientHost::desktopMode() const
 {
+#if defined(BF2_IOS_CLIENT)
+    int pointsW = 0, pointsH = 0, pixelsW = 0, pixelsH = 0;
+    openbf2ios::screenSizes(pointsW, pointsH, pixelsW, pixelsH);
+    return {pixelsW, pixelsH, 60, 32};
+#endif
     const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     if (!mode) { report("desktop mode"); return {}; }
     return {mode->w, mode->h, static_cast<int>(std::lround(mode->refresh_rate)), 32};

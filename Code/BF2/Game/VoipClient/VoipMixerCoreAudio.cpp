@@ -13,7 +13,7 @@
 //                  and no LOUDNESS/ONOFF, so the recovered code takes retail's "no boost" branch.
 // Only device properties are read and written; no input stream is opened, so there is no
 // microphone permission prompt.
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(BF2_IOS_CLIENT) // [CHOSEN, not recovered] iOS: no CoreAudio HAL
 
 #include "VoipMixer.h"
 

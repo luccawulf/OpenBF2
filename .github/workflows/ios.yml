@@ -1,0 +1,57 @@
+# [CHOSEN, not recovered] OpenBF2 for iPhone and iPad (ios/README.md). Builds the IPA on
+# GitHub's Mac runners; it holds none of the game's files.
+name: iOS app
+
+on:
+  push:
+    branches: [ios-port]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # with pipefail: a failed build piped through tee fails the step
+
+jobs:
+  ios:
+    # Intel Mac runners: GitHub's Apple silicon ones are scarce. The build is a cross build either way.
+    runs-on: macos-26-intel
+    timeout-minutes: 180
+    env:
+      OPENBF2_VERSION: "0.1.0"
+      OPENBF2_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          brew install ninja flex bison mingw-w64 autoconf automake libtool pkgconf cpanminus vulkan-headers spirv-headers || true
+          # vkd3d's configure needs the Vulkan and SPIR-V headers, Perl's JSON module, flex, bison and widl.
+          echo "CPPFLAGS=-I$(brew --prefix vulkan-headers)/include -I$(brew --prefix spirv-headers)/include" >> "$GITHUB_ENV"
+          cpanm --notest --local-lib "$HOME/perl5" JSON
+          echo "PERL5LIB=$HOME/perl5/lib/perl5" >> "$GITHUB_ENV"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "WIDL=$(brew --prefix mingw-w64)/toolchain-x86_64/bin/x86_64-w64-mingw32-widl" >> "$GITHUB_ENV"
+          xcodebuild -version
+          cmake --version
+      - name: Build the IPA
+        run: bash ios/build.sh "$OPENBF2_VERSION" "$OPENBF2_BUILD" 2>&1 | tee build-ios.log
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenBF2-ipa
+          path: build/ios/OpenBF2-*.ipa
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: |
+            build-ios.log
+            build/nativefx-ios/logs/*.log

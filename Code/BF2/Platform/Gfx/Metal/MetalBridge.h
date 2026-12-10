@@ -14,6 +14,8 @@ const char* adapterName(Adapter*);
 // The GPU's PCI vendor and device IDs (Apple silicon: 0x106B, 0).
 void adapterPciIds(Adapter*, unsigned& vendor, unsigned& device);
 bool supportsBC(Adapter*);
+// [CHOSEN, not recovered] iOS port: true for a DXT format the GPU holds as decoded RGBA8.
+bool decodesBC(unsigned format);
 // The view is a borrowed Cocoa NSView with a CAMetalLayer, retained by Frame.
 // samples > 1: a multisampled back buffer (and auto depth) resolved into the single-sample
 // colour target at the end of every pass. [CHOSEN, not recovered]

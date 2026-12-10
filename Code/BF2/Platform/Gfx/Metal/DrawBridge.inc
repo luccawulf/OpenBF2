@@ -92,7 +92,11 @@ static id<MTLTexture> unboundTexture(Frame* f, unsigned kind)
     MTLTextureDescriptor* d = [MTLTextureDescriptor new];
     d.textureType = kind == 1 ? MTLTextureTypeCube : kind == 2 ? MTLTextureType3D : MTLTextureType2D;
     d.pixelFormat = MTLPixelFormatRGBA8Unorm; d.width = d.height = d.depth = 1;
+#if TARGET_OS_IPHONE
+    d.storageMode = MTLStorageModeShared; d.usage = MTLTextureUsageShaderRead; // [CHOSEN, not recovered] iOS has no managed storage
+#else
     d.storageMode = MTLStorageModeManaged; d.usage = MTLTextureUsageShaderRead;
+#endif
     t = [f->device newTextureWithDescriptor:d];
     const std::uint8_t black[4] = {0, 0, 0, 255};
     for (unsigned s = 0; s < (kind == 1 ? 6u : 1u); ++s)

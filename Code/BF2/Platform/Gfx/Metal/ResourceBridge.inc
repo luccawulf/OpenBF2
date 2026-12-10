@@ -21,8 +21,11 @@ unsigned formatBytes(unsigned f) {
     }
 }
 bool formatSupported(unsigned f) { return formatBytes(f) != 0; }
+// [CHOSEN, not recovered] iOS port: a DXT format held as RGBA8 on a GPU without BC formats.
+bool decodesBC(unsigned f) { return g_decodeBC && formatBlock(f) == 4; }
 bool formatRenderable(unsigned f) { return formatSupported(f) && formatBlock(f) == 1; }
 static MTLPixelFormat pixelFormat(unsigned f) {
+    if (decodesBC(f)) return MTLPixelFormatRGBA8Unorm;
     switch (f) {
     case 21: case 22: return MTLPixelFormatBGRA8Unorm;
     case 31: return MTLPixelFormatRGB10A2Unorm;
@@ -45,6 +48,7 @@ static MTLPixelFormat pixelFormat(unsigned f) {
     }
 }
 static unsigned nativeBytes(unsigned f) {
+    if (decodesBC(f)) return 4;
     switch (f) {
     case 20: case 23: case 24: case 25: case 26: case 28: case 30: case 50: case 51: return 4;
     case 34: case 81: return 8;
@@ -243,7 +247,7 @@ static bool blitBytes(Frame* f,Texture* t,unsigned level,unsigned slice,id<MTLBu
 // [CHOSEN, not recovered] The single-sample resolve of a multisampled colour surface, in a
 // temporary texture: what StretchRect from a multisampled render target reads (D3D9 resolves).
 static id<MTLTexture> resolvedCopy(Frame* f,id<MTLTexture> ms) {
-    if (ms.pixelFormat==MTLPixelFormatDepth24Unorm_Stencil8 || ms.pixelFormat==MTLPixelFormatDepth32Float_Stencil8 ||
+    if (BF2_METAL_DEPTH24(ms.pixelFormat) || ms.pixelFormat==MTLPixelFormatDepth32Float_Stencil8 ||
         ms.pixelFormat==MTLPixelFormatDepth16Unorm)
         frontier("IDirect3DDevice9 readback of a multisampled depth/stencil surface");
     MTLTextureDescriptor* d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:ms.pixelFormat
@@ -284,9 +288,16 @@ static bool transferSingle(Frame* f,Texture* t,unsigned level,unsigned slice,voi
         const unsigned w=std::max(1u,unsigned(t->object.width)>>level);
         const unsigned h=std::max(1u,unsigned(t->object.height)>>level);
         const unsigned d=std::max(1u,unsigned(t->object.depth)>>level);
-        const unsigned block=formatBlock(t->format), bpp=nativeBytes(t->format);
+        // A decoded DXT texture is staged per texel (RGBA8), not per block.
+        const bool decoded=decodesBC(t->format);
+        const unsigned block=decoded?1:formatBlock(t->format), bpp=nativeBytes(t->format);
         const unsigned rows=(h+block-1)/block, columns=(w+block-1)/block;
         const unsigned row=(columns*bpp+255)&~255u, sliceBytes=row*rows;
+        if (decoded && !upload) {
+            // Resources.inc Plane::read answers from the CPU copy; nothing else reads these back.
+            std::fprintf(stderr, "[iOS] readback of a decoded DXT texture refused\n");
+            return false;
+        }
         const MTLSize size=MTLSizeMake(w,h,d);
         id<MTLBuffer> staging=[f->device newBufferWithLength:std::size_t(sliceBytes)*d options:MTLResourceStorageModeShared];
         if (!staging) return false;
@@ -315,6 +326,13 @@ static bool transferSingle(Frame* f,Texture* t,unsigned level,unsigned slice,voi
             return true;
         }
         auto convert = [&] {
+#if TARGET_OS_IPHONE
+            if (decoded) {
+                for (unsigned z=0;z<d;++z)
+                    openbf2ios::decodeBcRegion(t->format,cpu+std::size_t(z)*image,pitch,w,h,gpu+std::size_t(z)*sliceBytes,row);
+                return;
+            }
+#endif
             for (unsigned z=0;z<d;++z) for (unsigned y=0;y<rows;++y) {
                 auto* a=cpu+z*image+y*pitch; auto* b=gpu+z*sliceBytes+y*row;
                 if (block==4) { if(upload) std::memcpy(b,a,columns*bpp); else std::memcpy(a,b,columns*bpp); }
@@ -332,13 +350,18 @@ bool uploadRegion(Frame* f,Texture* t,unsigned level,unsigned slice,unsigned x,u
     mainThread("IDirect3DDevice9::UpdateSurface upload");
     @autoreleasepool {
         if (!t || !t->object || t->format==75 || !w || !h) return false;
-        const unsigned block=formatBlock(t->format), bpp=nativeBytes(t->format), size=formatBytes(t->format);
+        const bool decoded=decodesBC(t->format); // staged per texel (RGBA8), as in transferSingle
+        const unsigned block=decoded?1:formatBlock(t->format), bpp=nativeBytes(t->format), size=formatBytes(t->format);
         const unsigned rows=(h+block-1)/block, columns=(w+block-1)/block;
         const unsigned row=(columns*bpp+255)&~255u;
         id<MTLBuffer> staging=[f->device newBufferWithLength:std::size_t(row)*rows options:MTLResourceStorageModeShared];
         if (!staging) return false;
         auto* cpu=static_cast<unsigned char*>(const_cast<void*>(bytes));
         auto* gpu=static_cast<unsigned char*>(staging.contents);
+#if TARGET_OS_IPHONE
+        if (decoded) openbf2ios::decodeBcRegion(t->format,cpu,pitch,w,h,gpu,row);
+        else
+#endif
         for (unsigned r=0;r<rows;++r) {
             auto* a=cpu+std::size_t(r)*pitch; auto* b=gpu+std::size_t(r)*row;
             if (block==4) std::memcpy(b,a,columns*bpp);

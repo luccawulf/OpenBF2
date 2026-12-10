@@ -270,12 +270,14 @@ void BF2::handleInGameWinMessages()
     // [CHOSEN, not recovered] Native full-screen controls and live GSFullScreen changes use
     // the same renderer reset, settings update and event as Alt+Enter. Startup pumps can run
     // before the renderer exists; synchronize only after its initialization.
+#if !defined(BF2_IOS_CLIENT) // [CHOSEN, not recovered] iOS: always full screen (ios/README.md)
     if (m_engine && m_engine->getWindow() && m_engine->getBF2Render()
         && m_engine->getBF2Render()->getRenderer())
         macos::reconcileFullscreen(m_engine->getWindow()->getFullscreen(),
                                   settings->boolGet("GSFullScreen", false),
                                   host::ClientHost::instance().isFullscreen(),
                                   [this] { m_engine->getBF2Render()->toggleFullscreen(); });
+#endif
 #endif
 
     unsigned int deviceMask = static_cast<unsigned int>(-1);
@@ -475,7 +477,7 @@ static int bf2NativeMain(const std::string& commandLine)
     }
     while (bf2Engine->mainLoop());
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(BF2_IOS_CLIENT)
     // [CHOSEN, not recovered] A game that restarted itself (BF2Engine::restartBF2) hands its place
     // in front to the instance it started, after its own last frame (Platform/macOS/MacSystem.h).
     // Nothing happens when no instance was started.
@@ -1044,7 +1046,13 @@ static void bf2NativeAbortTrace(int)
     std::signal(SIGABRT, SIG_DFL);
 }
 
+#if defined(BF2_IOS_CLIENT)
+// [CHOSEN, not recovered] iOS port: SDL3's UIKit entry (ios/IosMain.cpp) starts the app, prepares
+// the arguments and the game folder (ios/IosLaunch.cpp) and calls this.
+int openbf2EngineMain(int argc, const char** argv)
+#else
 int main(int argc, const char** argv)
+#endif
 {
     if (std::getenv("BF2_EXIT_TRACE"))
         std::atexit(bf2NativeExitTrace);

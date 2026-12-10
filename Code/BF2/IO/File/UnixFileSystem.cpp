@@ -17,7 +17,7 @@
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include "UnixFileStream.h"
-#if defined(BF2_LINUX_CLIENT) && !DEDICATED
+#if (defined(BF2_LINUX_CLIENT) || defined(BF2_IOS_CLIENT)) && !DEDICATED // [CHOSEN, not recovered] iOS: case-sensitive disk
 #include "../../Platform/Linux/ClientFilePaths.h"
 #endif
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
@@ -180,7 +180,7 @@ IBase* UnixFileSystem::create(unsigned int iid, IBase* outer)
 // Normalizes a path in place by folding case and converting backslashes to forward slashes.
 void UnixFileSystem::fixUnixPath(std::string& path)
 {
-#if defined(BF2_LINUX_CLIENT) && !DEDICATED
+#if (defined(BF2_LINUX_CLIENT) || defined(BF2_IOS_CLIENT)) && !DEDICATED // [CHOSEN, not recovered] iOS: case-sensitive disk
     // [CHOSEN, not recovered] Retail client assets retain Windows filename casing. Preserve
     // their physical spelling on Linux instead of requiring a renamed installation (issue #36).
     linuxclient::resolveClientPath(path);

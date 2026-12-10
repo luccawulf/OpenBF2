@@ -141,6 +141,9 @@ struct Plane {
     unsigned slicePitch() const { return pitch()*((h+block()-1)/block()); }
     bool read() {
         bytes.resize(std::size_t(slicePitch())*d);
+        // [CHOSEN, not recovered] iOS port: a DXT plane decoded to RGBA8 for a GPU without BC
+        // formats cannot be read back; its CPU copy holds the last upload (zeros before one).
+        if (bf2metal::decodesBC(format)) return true;
         return !image->native || bf2metal::transfer(frame,image->native,level,slice,bytes.data(),pitch(),slicePitch(),false);
     }
     bool write() {

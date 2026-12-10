@@ -141,10 +141,10 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 #include <cerrno>
 #include <cstdio>
 #include <cstdint>
-#if defined(__linux__) && defined(BF2_LINUX_CLIENT)
+#if (defined(__linux__) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT)
 #include "BfOpenAL.h"
 #endif
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(BF2_IOS_CLIENT)
 #include <CoreAudio/CoreAudio.h>
 #include <CoreFoundation/CoreFoundation.h>
 #endif
@@ -160,9 +160,20 @@ namespace {
 // The two OpenAL DLL names the provider loads (the system OpenAL32.dll and BF2's own
 // BF2OpenAL.dll). macOS has one OpenAL, the system framework, and it opens the default output
 // for every device name the provider rows pass, so both names load it.
+#if defined(BF2_IOS_CLIENT)
+// [CHOSEN, not recovered] iOS port (ios/README.md): OpenAL Soft is linked into the app
+// (ios/IosOpenAL.cpp), and an iOS app cannot load a library from outside its bundle. Both OpenAL
+// names give this token; getProcAddress then asks OpenAL Soft for the function.
+char s_linkedOpenAL;
+bool isOpenALName(const char* fileName)
+{
+    return fileName && (::strcasecmp(fileName, "OpenAL32.dll") == 0 || ::strcasecmp(fileName, "BF2OpenAL.dll") == 0);
+}
+#endif
+
 const char* mapLibraryName(const char* fileName)
 {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(BF2_IOS_CLIENT)
     if (fileName && (::strcasecmp(fileName, "OpenAL32.dll") == 0 || ::strcasecmp(fileName, "BF2OpenAL.dll") == 0))
         return "/System/Library/Frameworks/OpenAL.framework/OpenAL";
 #elif defined(__linux__) && defined(BF2_LINUX_CLIENT)
@@ -175,9 +186,30 @@ const char* mapLibraryName(const char* fileName)
 
 } // namespace
 
+#if defined(BF2_IOS_CLIENT)
+} // namespace win32
+} // namespace hfe
+} // namespace dice
+void* openbf2iosOpenALSymbol(const char* name); // ios/IosOpenAL.cpp
+namespace dice {
+namespace hfe {
+namespace win32 {
+void* loadLibrary(const char* fileName)
+{
+    if (isOpenALName(fileName)) return &s_linkedOpenAL;
+    return ::dlopen(mapLibraryName(fileName), RTLD_NOW | RTLD_LOCAL);
+}
+void  freeLibrary(void* module)                       { if (module && module != &s_linkedOpenAL) ::dlclose(module); }
+void* getProcAddress(void* module, const char* name)
+{
+    if (module == &s_linkedOpenAL) return openbf2iosOpenALSymbol(name);
+    return module ? ::dlsym(module, name) : 0;
+}
+#else
 void* loadLibrary(const char* fileName)              { return ::dlopen(mapLibraryName(fileName), RTLD_NOW | RTLD_LOCAL); }
 void  freeLibrary(void* module)                       { if (module) ::dlclose(module); }
 void* getProcAddress(void* module, const char* name) { return module ? ::dlsym(module, name) : 0; }
+#endif
 
 // OutputDebugStringA has no POSIX channel; the text goes to stderr unchanged, unbuffered.
 void  outputDebugString(const char* text)             { std::fputs(text, stderr); }
@@ -249,7 +281,7 @@ void* threadArgument(const Thread* t)   { return t->argument; }
 // the Win32 enumeration logs them; a failed query logs the same warning and returns false.
 bool hasSoundDevice()
 {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(BF2_IOS_CLIENT)
     AudioObjectPropertyAddress address = { kAudioHardwarePropertyDefaultOutputDevice,
                                            kAudioObjectPropertyScopeGlobal,
                                            kAudioObjectPropertyElementMain };
@@ -279,7 +311,7 @@ bool hasSoundDevice()
     g_soundTrace->info(sndFormat("Found sound device %s (%s)", description, "CoreAudio"),
                        "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Sound\\SoundEngine\\Win32System.cpp", 141);
     return true;
-#elif defined(__linux__) && defined(BF2_LINUX_CLIENT)
+#elif (defined(__linux__) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT)
     // [CHOSEN, not recovered] Probe the real output rather than infer device availability
     // from the presence of a library. This does not retain a device or change provider state.
     void* module = loadLibrary("OpenAL32.dll");

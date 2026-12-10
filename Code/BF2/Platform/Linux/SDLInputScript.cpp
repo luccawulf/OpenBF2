@@ -1,7 +1,7 @@
 // [TEMP] [CHOSEN, not recovered] Linux key names for the shared client input script, issue #36.
 // [RETIRE-WHEN: client-test-automation-replaced] Replace with equivalent engine input coverage.
 #include "../InputScript.h"
-#if defined(BF2_LINUX_CLIENT) && !DEDICATED
+#if (defined(BF2_LINUX_CLIENT) || defined(BF2_IOS_CLIENT)) && !DEDICATED // [CHOSEN, not recovered] iOS: the SDL host
 
 namespace dice { namespace hfe { namespace inputscript { namespace keys {
 namespace {

@@ -38,8 +38,9 @@ if(BF2_FRONTIER_DEFAULT_CONTINUE)
 else()
     set(BF2_FRONTIER_DEFAULT_ENV "${CMAKE_COMMAND}" -E env BF2_FRONTIER_DEFAULT_CONTINUE=OFF)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    # [CHOSEN, not recovered] The macOS client's Cocoa host is Objective-C++ (docs/macos-s2-4.md).
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # [CHOSEN, not recovered] The macOS client's Cocoa host is Objective-C++ (docs/macos-s2-4.md),
+    # and so are the Metal renderer bridge and the iOS port's view (ios/README.md).
     enable_language(OBJCXX)
 endif()
 
@@ -62,6 +63,7 @@ endif()
 set(BF2_BUILD_LINUX OFF)
 set(BF2_BUILD_MACOS OFF)
 set(BF2_BUILD_POSIX OFF)
+set(BF2_BUILD_IOS OFF)
 if(MSVC)
     # The two Windows configurations, selected by pointer width below.
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
@@ -71,6 +73,17 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_CXX_COMPILER_ID MATCHES "Cl
     # [CHOSEN, not recovered] AppleClang (or upstream Clang) on macOS: the macos-x64 preset.
     set(BF2_BUILD_MACOS ON)
     set(BF2_BUILD_POSIX ON)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    # [CHOSEN, not recovered] The iOS/iPadOS port (ios/README.md, ios/build.sh): the macOS client
+    # (Metal renderer, Darwin pyconfig, _MACOSX GameSpy branch) with the SDL3 host of the Linux
+    # client and an app bundle. Only bf2_client is built for it. BF2_BUILD_MACOS stays on so the
+    # engine takes the Apple arms; BF2_BUILD_IOS switches the Mac-only pieces.
+    set(BF2_BUILD_MACOS ON)
+    set(BF2_BUILD_POSIX ON)
+    set(BF2_BUILD_IOS ON)
+    # Every image built for iOS is the client: BF2_IOS_CLIENT selects the port's arms in shared
+    # sources; the voice mixer has no device-volume backend there (no CoreAudio HAL).
+    add_compile_definitions(BF2_IOS_CLIENT=1 BF2_VOIPMIXER_NO_PLATFORM_BACKEND=1)
 else()
     message(FATAL_ERROR
         "BF2Rebuilt builds with MSVC on Windows (msvc-x86 / msvc-x64 presets), with GCC/Clang on "
@@ -91,6 +104,9 @@ elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(STATUS
             "Configuring the native Linux ${CMAKE_SYSTEM_PROCESSOR} port (bf2 + libdice_py.so). "
             "See docs/building.md for toolchain and runtime setup.")
+    elseif(BF2_BUILD_IOS)
+        set(BF2_NATIVE_ARCH "ios-arm64")
+        message(STATUS "Configuring the iOS/iPadOS client (ios/README.md).")
     elseif(BF2_BUILD_MACOS)
         set(BF2_NATIVE_ARCH "macos-${CMAKE_SYSTEM_PROCESSOR}")
         message(STATUS
@@ -685,6 +701,12 @@ if(BF2_BUILD_LINUX)
     set(CURSES_NEED_NCURSES TRUE)
     set(CURSES_NEED_WIDE TRUE)
     find_package(Curses REQUIRED)
+elseif(BF2_BUILD_IOS)
+    # [CHOSEN, not recovered] iOS has no ncurses and no terminal: the dedicated-only status monitor
+    # is replaced by ios/StatusMonitorIos.cpp in the client.
+    find_package(Threads REQUIRED)
+    set(CURSES_INCLUDE_DIRS "")
+    set(CURSES_LIBRARIES "")
 elseif(BF2_BUILD_MACOS)
     # [CHOSEN, not recovered] The macOS SDK's system ncurses (libncurses.tbd) carries the same
     # entry points; the SDK has no separate libncursesw, so the wide variant is not requested.
@@ -739,6 +761,10 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         "${BF2_ROOT}/IO/Input/MouseDevice.cpp"
         "${BF2_ROOT}/IO/Input/GameControllerDevice.cpp")
 endif()
+if(BF2_BUILD_IOS)
+    # [CHOSEN, not recovered] iOS port: no ncurses (ios/StatusMonitorIos.cpp stands in).
+    list(REMOVE_ITEM bf2_client_sources "${BF2_ROOT}/Game/Main/StatusMonitorImpl/posix.cpp")
+endif()
 if(BF2_LINUX_CLIENT)
     # These shared trace implementations arrive with the renderer effect archive.
     list(REMOVE_ITEM bf2_client_sources
@@ -784,6 +810,15 @@ if(BF2_LINUX_CLIENT)
     target_include_directories(bf2_client_objects PRIVATE ${CURSES_INCLUDE_DIRS})
     target_compile_definitions(bf2_client_objects PRIVATE
         BF2_PLATFORM_POSIX _LINUX BF2_LINUX_CLIENT=1 BF2_STATIC_PLUGINS=1 BF2_GFX_DXVK=1 BF2_NATIVE_X87=1)
+    target_link_libraries(bf2_client_objects PRIVATE SDL3::SDL3)
+endif()
+if(BF2_BUILD_IOS)
+    # [CHOSEN, not recovered] iOS port (ios/README.md): the SDL3 host (Platform/Linux/SDLHost.cpp)
+    # and its Linux-client file lookup, which resolves the Windows content's case-insensitive names
+    # on iOS's case-sensitive disk.
+    find_package(SDL3 3.2 REQUIRED CONFIG)
+    target_compile_definitions(bf2_client_objects PRIVATE BF2_IOS_CLIENT=1)
+    target_include_directories(bf2_client_objects PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios")
     target_link_libraries(bf2_client_objects PRIVATE SDL3::SDL3)
 endif()
 source_group(TREE "${BF2_ROOT}" PREFIX "BF2" FILES
@@ -974,6 +1009,9 @@ set(bf2_gamespy_voice_sources
 )
 if(WIN32)
     list(APPEND bf2_gamespy_voice_sources "${BF2_EXTERNAL_ROOT}/GameSpy/Voice2/gvDirectSound.c")
+elseif(BF2_BUILD_IOS)
+    # [CHOSEN, not recovered] iOS port: gvOSXAudio.c uses the Mac-only CoreAudio HAL.
+    list(APPEND bf2_gamespy_voice_sources "${BF2_EXTERNAL_ROOT}/GameSpy/Voice2/gvSDLAudio.c")
 elseif(APPLE)
     list(APPEND bf2_gamespy_voice_sources "${BF2_EXTERNAL_ROOT}/GameSpy/Voice2/gvOSXAudio.c")
 elseif(BF2_LINUX_CLIENT)
@@ -991,6 +1029,10 @@ bf2_configure_c_target(bf2_gamespy_voice_objects)
 bf2_set_image(bf2_gamespy_voice_objects 0)
 if(BF2_LINUX_CLIENT)
     target_compile_definitions(bf2_gamespy_voice_objects PRIVATE BF2_LINUX_CLIENT=1)
+    target_link_libraries(bf2_gamespy_voice_objects PRIVATE SDL3::SDL3)
+endif()
+if(BF2_BUILD_IOS)
+    target_compile_definitions(bf2_gamespy_voice_objects PRIVATE BF2_IOS_CLIENT=1)
     target_link_libraries(bf2_gamespy_voice_objects PRIVATE SDL3::SDL3)
 endif()
 target_include_directories(bf2_gamespy_voice_objects PRIVATE
@@ -2077,6 +2119,13 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         foreach(arch IN LISTS CMAKE_OSX_ARCHITECTURES)
             list(APPEND arch_flags -arch "${arch}")
         endforeach()
+        if(BF2_BUILD_IOS)
+            # [CHOSEN, not recovered] iOS port: the relocatable link is for the iOS platform.
+            execute_process(COMMAND xcrun --sdk iphoneos --show-sdk-path
+                OUTPUT_VARIABLE _ios_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+            list(APPEND arch_flags -isysroot "${_ios_sdk}"
+                "-miphoneos-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+        endif()
         add_custom_command(OUTPUT "${prelinked}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/StaticPlugins"
             COMMAND "${CMAKE_CXX_COMPILER}" ${arch_flags} -r -nostdlib -o "${prelinked}"
@@ -2139,6 +2188,12 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         "${BF2_EXTERNAL_ROOT}/meshoptimizer/stripifier.cpp")
     set_source_files_properties("${BF2_ROOT}/Platform/Gfx/Metal/MetalBridge.mm"
         PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    if(BF2_BUILD_IOS)
+        # [CHOSEN, not recovered] iOS port: DXT decoding for GPUs without BC formats.
+        target_sources(bf2_renddx9_static PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios/BcDecode.cpp")
+        target_include_directories(bf2_renddx9_static PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios")
+        target_compile_definitions(bf2_renddx9_static PRIVATE BF2_IOS_CLIENT=1)
+    endif()
     endif()
     target_sources(bf2_renddx9_static PRIVATE "${BF2_ROOT}/Platform/Gfx/Metal/Frontiers.cpp")
     if(BF2_LINUX_CLIENT)
@@ -2299,7 +2354,12 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         target_link_options(bf2_client PRIVATE "-Wl,-map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map")
     endif()
 
-    if(BF2_BUILD_MACOS)
+    if(BF2_BUILD_IOS)
+    # [CHOSEN, not recovered] The iOS/iPadOS app (ios/README.md): bf2_client as OpenBF2.app, with
+    # the SDL3 host instead of the Cocoa one. The Mac-only ABI audit gates and the AI library stay
+    # with the Mac build.
+    include("${CMAKE_CURRENT_SOURCE_DIR}/ios/IosApp.cmake")
+    elseif(BF2_BUILD_MACOS)
     # [CHOSEN, not recovered] The Cocoa host and the GCController poller (package S2.4,
     # docs/macos-s2-4.md): ARC Objective-C++ with the plain-C++ headers the engine includes.
     set(BF2_MACOS_HOST_OBJCXX_SOURCES

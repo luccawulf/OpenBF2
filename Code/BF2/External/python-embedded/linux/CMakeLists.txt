@@ -41,7 +41,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             "${CMAKE_SIZEOF_VOID_P}-byte pointers. Regenerate pyconfig.h for the platform first - "
             "README.md says how.")
     endif()
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # [CHOSEN, not recovered] iOS (ios/README.md) shares the Darwin pyconfig.h (same libSystem).
     set(DICE_PY_MACOS ON)
     get_filename_component(DICE_PY_PYCONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../macos" ABSOLUTE)
     # The Darwin pyconfig.h holds for both x86_64 and arm64 (LP64, little-endian, same libSystem
@@ -161,7 +162,12 @@ endforeach()
 # -------------------------------------------------------------------------------------------------
 # The library.
 # -------------------------------------------------------------------------------------------------
-add_library(dice_py SHARED ${dice_py_sources} ${dice_py_zlib_sources})
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # [CHOSEN, not recovered] iOS port: linked into the app, which loads no libraries of its own.
+    add_library(dice_py STATIC ${dice_py_sources} ${dice_py_zlib_sources})
+else()
+    add_library(dice_py SHARED ${dice_py_sources} ${dice_py_zlib_sources})
+endif()
 set_target_properties(dice_py PROPERTIES
     OUTPUT_NAME "dice_py"                       # libdice_py.so, and its SONAME - the DT_NEEDED name
     LIBRARY_OUTPUT_DIRECTORY "${BF2_DICE_PY_OUTPUT_DIR}"
@@ -252,7 +258,7 @@ find_package(Threads REQUIRED)
 include(CheckFunctionExists)
 check_function_exists(openpty DICE_PY_OPENPTY_IN_LIBC)
 target_link_libraries(dice_py PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
-if(NOT DICE_PY_OPENPTY_IN_LIBC)
+if(NOT DICE_PY_OPENPTY_IN_LIBC AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     find_library(DICE_PY_UTIL_LIBRARY NAMES util REQUIRED)
     target_link_libraries(dice_py PRIVATE "${DICE_PY_UTIL_LIBRARY}")
 endif()

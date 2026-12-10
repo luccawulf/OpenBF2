@@ -19,6 +19,9 @@ http://gamespy.net
 		#include "gvDirectSound.h"
 	#elif defined(_PS2)
 		#include "gvPS2Audio.h"
+	#elif defined(BF2_IOS_CLIENT)
+		/* [CHOSEN, not recovered] iOS port (ios/README.md): the SDL3 backend of the Linux client. */
+		#include "gvSDLAudio.h"
 	#elif defined(_MACOSX)
 		#include "gvOSXAudio.h"
 	#elif defined(_LINUX) && defined(BF2_LINUX_CLIENT)
@@ -82,7 +85,7 @@ void gvThink(void)
 **********/
 GVBool gvSetCodec(GVCodec codec)
 {
-#if defined(_LINUX) && defined(BF2_LINUX_CLIENT) && !defined(GV_NO_DEFAULT_HARDWARE)
+#if ((defined(_LINUX) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT)) && !defined(GV_NO_DEFAULT_HARDWARE)
 	/* [CHOSEN, not recovered] Release old codec-owned playback state before replacement. */
 	gviHardwarePrepareCodecChange();
 #endif
@@ -91,7 +94,7 @@ GVBool gvSetCodec(GVCodec codec)
 
 void gvSetCustomCodec(GVCustomCodecInfo * info)
 {
-#if defined(_LINUX) && defined(BF2_LINUX_CLIENT) && !defined(GV_NO_DEFAULT_HARDWARE)
+#if ((defined(_LINUX) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT)) && !defined(GV_NO_DEFAULT_HARDWARE)
 	gviHardwarePrepareCodecChange();
 #endif
 	gviSetCustomCodec(info);
@@ -112,7 +115,7 @@ void gvGetCodecInfo(int * samplesPerFrame, int * encodedFrameSize, int * bitsPer
 ****************/
 void gvSetSampleRate(GVRate sampleRate)
 {
-#if defined(_LINUX) && defined(BF2_LINUX_CLIENT) && !defined(GV_NO_DEFAULT_HARDWARE)
+#if ((defined(_LINUX) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT)) && !defined(GV_NO_DEFAULT_HARDWARE)
 	gviHardwarePrepareCodecChange();
 #endif
 	gviSetSampleRate(sampleRate);

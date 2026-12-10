@@ -1,0 +1,52 @@
+# OpenBF2: Battlefield 2 on iPhone and iPad
+
+This branch (`ios-port`) builds the OpenBF2 reconstruction of Battlefield 2 1.50 as an
+iOS/iPadOS app, **OpenBF2**. It is a fork of [kr4uzi/OpenBF2](https://github.com/kr4uzi/OpenBF2)
+(branch `main`), which is a fork of [B2BF/OpenBF2](https://github.com/B2BF/OpenBF2). The engine,
+its Metal renderer and the SDL3 host are theirs; this folder and a few `BF2_IOS_CLIENT` /
+`TARGET_OS_IPHONE` arms, each marked `[CHOSEN, not recovered]`, are the port. GPL-3.0, like the
+project.
+
+The app holds **none of the game's files**. You need your own Battlefield 2 1.50 and copy it
+onto your device yourself.
+
+## How it is put together
+
+- **Window and input:** the Linux client's SDL3 host (`Code/BF2/Platform/Linux/SDLHost.cpp`), with
+  iOS arms: the window is always full screen, the renderer draws into the port's own Metal view
+  (`IosMetalView.mm`), and Command-period is Esc (iPad keyboards have no Esc key).
+- **Renderer:** the Mac client's Direct3D 9 → Metal backend (`Code/BF2/Platform/Gfx/Metal`). GPUs
+  without BC texture formats (the iPad Pro 10.5's A10X) get the game's DXT textures decoded to
+  RGBA8 at upload (`BcDecode.cpp`). `BF2_IOS_DECODE_BC=1` forces that on other devices.
+- **Shaders:** compiled on the device while a level loads, as on the Mac: vkd3d-shader and
+  MojoShader built for iOS by `build-nativefx.sh`, then Metal.
+- **Sound:** OpenAL Soft, built for iOS and linked in (`IosOpenAL.cpp`).
+- **Game scripts:** the vendored Python 2.3.4, linked in; the standard library comes from your
+  game folder's `pylib-2.3.4.zip`.
+- **Files:** the game folder is `Documents/Battlefield 2` and the working folder. iOS disks are
+  case-sensitive, so the Linux client's case-insensitive file lookup is on. Profiles and the
+  shader cache live in the app's `Library/Application Support/OpenBF2`.
+
+## Start-up options and the log
+
+An iOS app gets no command line. The game's arguments come from `Documents/OpenBF2-options.txt`
+(written with the defaults on the first start; edit it in the Files app). Everything the game
+prints goes to `Documents/openbf2-log.txt`; the previous run's log is kept as
+`openbf2-log-previous.txt`.
+
+## Copying the game
+
+Into the app's Documents folder (Files app: On My iPad → OpenBF2), as `Battlefield 2`, with at
+least `pylib-2.3.4.zip`, `python/` and `mods/bf2/` (the `*_client.zip` and `*_server.zip` archives,
+`Settings`, `Localization`, `AI`, `python` and the levels you want). Movies and the booster packs
+can stay out to save room.
+
+## Building
+
+GitHub Actions builds the IPA on a Mac runner (`.github/workflows/ios.yml`, which runs
+`ios/build.sh`). Install it with Feather or another sideloading app.
+
+## Status: phase 0 (0.1.0)
+
+Aim: the app opens and shows Battlefield 2's main menu. Not yet in it: bots (the AI library),
+movies, online play, touch controls, the mod switch (iOS apps cannot restart themselves).

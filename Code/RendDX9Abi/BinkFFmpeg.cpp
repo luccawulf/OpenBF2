@@ -26,7 +26,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#if defined(__linux__) && defined(BF2_LINUX_CLIENT)
+#if (defined(__linux__) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT) // [CHOSEN, not recovered] iOS: case-sensitive disk
 #include "../BF2/Platform/Linux/ClientFilePaths.h"
 #endif
 
@@ -409,7 +409,7 @@ HBINK BinkOpen(const char* name, unsigned int flags)
     if (!name)
         return 0;
     std::string hostPath(name);
-#if defined(__linux__) && defined(BF2_LINUX_CLIENT)
+#if (defined(__linux__) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT) // [CHOSEN, not recovered] iOS: case-sensitive disk
     // [CHOSEN, not recovered] Movies use the Linux client's physical asset spelling policy
     // too: scripts request Movies\\dice.bik while the installed file is Movies/Dice.bik (#36).
     ::dice::hfe::linuxclient::resolveClientPath(hostPath);

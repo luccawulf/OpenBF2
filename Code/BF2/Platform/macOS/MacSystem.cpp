@@ -7,7 +7,14 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <crt_externs.h>     // _NSGetEnviron
 #include <mach-o/dyld.h>     // _NSGetExecutablePath
-#else
+#endif
+#if defined(BF2_IOS_CLIENT)
+// [CHOSEN, not recovered] iOS port: CFUserNotification is Mac-only; the SDL dialog arm is used.
+#include <SDL3/SDL.h>
+#include <cstdio>
+#include <iconv.h>
+#endif
+#if !defined(__APPLE__)
 #include <SDL3/SDL.h>
 #include <unistd.h>
 #include <cstdio>
@@ -106,7 +113,7 @@ int relaunchedProcessId()
 
 void showMessageBox(const char* text, const char* caption)
 {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(BF2_IOS_CLIENT)
     CFStringRef title = CFStringCreateWithCString(kCFAllocatorDefault, caption ? caption : "",
                                                   kCFStringEncodingWindowsLatin1);
     CFStringRef message = CFStringCreateWithCString(kCFAllocatorDefault, text ? text : "",

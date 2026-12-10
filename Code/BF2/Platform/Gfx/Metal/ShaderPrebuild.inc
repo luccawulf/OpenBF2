@@ -126,7 +126,7 @@ static std::string mslHash(const std::string& msl)
 
 static bool depthHasStencil(MTLPixelFormat f)
 {
-    return f == MTLPixelFormatDepth24Unorm_Stencil8 || f == MTLPixelFormatDepth32Float_Stencil8;
+    return BF2_METAL_DEPTH24(f) || f == MTLPixelFormatDepth32Float_Stencil8;
 }
 
 // MSL -> library. Runs on the render thread or a worker, without the mutex.

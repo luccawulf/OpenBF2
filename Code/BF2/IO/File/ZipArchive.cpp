@@ -11,7 +11,7 @@
 #include "../Stream/MemStream.h"    // IMemStream - the small-file open target
 
 #include <cstring>                  // memset, memcpy
-#if defined(BF2_LINUX_CLIENT) && !DEDICATED
+#if (defined(BF2_LINUX_CLIENT) || defined(BF2_IOS_CLIENT)) && !DEDICATED // [CHOSEN, not recovered] iOS: case-sensitive disk
 #include "../../Platform/Linux/ClientFilePaths.h"
 #endif
 
@@ -84,7 +84,7 @@ ZipArchive::FileHandle::~FileHandle()
 // name; only on success is the 64 KB staging buffer allocated.
 bool ZipArchive::FileHandle::init(const std::string& archiveName)
 {
-#if defined(BF2_LINUX_CLIENT) && !DEDICATED
+#if (defined(BF2_LINUX_CLIENT) || defined(BF2_IOS_CLIENT)) && !DEDICATED // [CHOSEN, not recovered] iOS: case-sensitive disk
     // [CHOSEN, not recovered] This minizip open bypasses UnixFileSystem. Resolve only the disk
     // spelling; archive keys, entry lookup and FileManager's mount order stay unchanged.
     std::string physicalName = archiveName;

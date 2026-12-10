@@ -132,6 +132,15 @@ corresponding Unix manual entries for more information on calls.");
 #endif  /* ! __WATCOMC__ || __QNX__ */
 #endif /* ! __IBMC__ */
 
+/* [CHOSEN, not recovered] OpenBF2 iOS port (ios/README.md): the iOS SDK marks system() unavailable
+   (an iOS app cannot start processes), so os.system is left out there. */
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#undef HAVE_SYSTEM
+#endif
+#endif
+
 #ifndef _MSC_VER
 
 #if defined(sun) && !defined(__SVR4)

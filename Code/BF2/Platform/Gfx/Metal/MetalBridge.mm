@@ -4,10 +4,25 @@
 #include "DrawBridge.h"
 #include "EffectShaders.h"          // drawTraceLabel: the effect pass a compile belongs to
 #include "../../macOS/HitchTrace.h" // [CHOSEN] BF2_HITCH_TRACE (port addition, measurement)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+// [CHOSEN, not recovered] iOS port (ios/README.md): the borrowed view is SDL3's UIKit Metal view
+// (SDL_Metal_CreateView), a UIView whose layer is a CAMetalLayer. Apple GPUs have no PCI identity,
+// no D24S8 format and no layer display-sync switch; the PNG capture is Mac-only.
+#import <UIKit/UIKit.h>
+typedef UIView BF2MetalView;
+#define BF2_METAL_DEPTH24(format) false
+#else
 #import <AppKit/AppKit.h>
+#include <IOKit/IOKitLib.h>
+typedef NSView BF2MetalView;
+#define BF2_METAL_DEPTH24(format) ((format) == MTLPixelFormatDepth24Unorm_Stencil8)
+#endif
 #import <QuartzCore/CAMetalLayer.h>
 #import <Metal/Metal.h>
-#include <IOKit/IOKitLib.h>
+#if TARGET_OS_IPHONE
+#include "BcDecode.h" // ios/: DXT to RGBA8 for GPUs without BC formats
+#endif
 #include <CommonCrypto/CommonDigest.h>
 #include <pthread.h>
 #include <pthread/qos.h>
@@ -32,6 +47,10 @@
 #include <condition_variable>
 
 namespace bf2metal {
+// [CHOSEN, not recovered] iOS port (ios/README.md): set by supportsBC when the GPU has no BC
+// formats (the A10X): DXT textures are then RGBA8 on the GPU, decoded at upload, while their CPU
+// copies stay DXT (ResourceBridge.inc decodesBC).
+static bool g_decodeBC = false;
 [[noreturn]] void frontier(const char* method)
 {
     std::fprintf(stderr, "[FRONTIER] %s reached: Metal operation is unimplemented\n", method);
@@ -56,7 +75,7 @@ struct DrawableRequest {
 };
 struct Frame {
     id<MTLDevice> device;
-    NSView* view;
+    BF2MetalView* view;
     CAMetalLayer* layer;
     id<MTLCommandQueue> queue;
     id<MTLTexture> color, depth;
@@ -106,6 +125,15 @@ Adapter* createAdapter()
 }
 void destroyAdapter(Adapter* a) { mainThread("IDirect3D9::Release"); delete a; }
 const char* adapterName(Adapter* a) { mainThread("IDirect3D9::GetAdapterIdentifier"); return a->device.name.UTF8String; }
+#if TARGET_OS_IPHONE
+// [CHOSEN, not recovered] iOS port: Apple GPUs report Apple's PCI vendor ID and device 0, as the
+// Mac arm below does for Apple silicon.
+void adapterPciIds(Adapter*, unsigned& vendor, unsigned& device)
+{
+    mainThread("IDirect3D9::GetAdapterIdentifier");
+    vendor = 0x106B; device = 0;
+}
+#else
 // A 32-bit little-endian IORegistry data property ("vendor-id", "device-id" of a PCI device).
 static bool registryWord(io_registry_entry_t e, CFStringRef key, unsigned& out)
 {
@@ -145,12 +173,32 @@ void adapterPciIds(Adapter* a, unsigned& vendor, unsigned& device)
     }
     if (e) IOObjectRelease(e);
 }
+#endif
 bool supportsSamples(Adapter* a, unsigned samples)
 {
     mainThread("IDirect3D9::CheckDeviceMultiSampleType");
     return samples >= 2 && samples <= 16 && [a->device supportsTextureSampleCount:samples];
 }
+#if TARGET_OS_IPHONE
+bool supportsBC(Adapter* a)
+{
+    mainThread("IDirect3D9::CheckDeviceFormat");
+    bool native = false;
+    if (@available(iOS 16.4, *)) native = a->device.supportsBCTextureCompression;
+    const char* force = std::getenv("BF2_IOS_DECODE_BC");
+    g_decodeBC = !native || (force && force[0] == '1');
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        std::fprintf(stderr, "[iOS] GPU %s: BC textures %s\n", a->device.name.UTF8String,
+                     g_decodeBC ? "decoded to RGBA8 at upload" : "sampled natively");
+        std::fflush(stderr);
+    }
+    return true;
+}
+#else
 bool supportsBC(Adapter* a) { mainThread("IDirect3D9::CheckDeviceFormat"); return a->device.supportsBCTextureCompression; }
+#endif
 unsigned availableTextureMemory(Frame* f)
 {
     mainThread("IDirect3DDevice9::GetAvailableTextureMem");
@@ -378,8 +426,12 @@ bool reset(Frame* f, unsigned width, unsigned height, bool vsync, bool depth, un
         if (depth) {
             // Native D24S8 on Intel; Apple GPUs use D32Float+S8 storage for the D24S8
             // contract. Clear depth is quantized to 24 normalized bits below.
+#if TARGET_OS_IPHONE
+            desc.pixelFormat = MTLPixelFormatDepth32Float_Stencil8;
+#else
             desc.pixelFormat = f->device.depth24Stencil8PixelFormatSupported
                 ? MTLPixelFormatDepth24Unorm_Stencil8 : MTLPixelFormatDepth32Float_Stencil8;
+#endif
             desc.usage = MTLTextureUsageRenderTarget;
             if (samples > 1) { desc.textureType = MTLTextureType2DMultisample; desc.sampleCount = samples; }
             z = [f->device newTextureWithDescriptor:desc];
@@ -388,7 +440,11 @@ bool reset(Frame* f, unsigned width, unsigned height, bool vsync, bool depth, un
         f->layer.device = f->device;
         f->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
         f->layer.framebufferOnly = NO; // Present blits into the drawable.
+#if TARGET_OS_IPHONE
+        (void)vsync; // iOS layers always present on the display's refresh.
+#else
         f->layer.displaySyncEnabled = vsync;
+#endif
         f->layer.drawableSize = CGSizeMake(width, height);
         f->color = color;
         f->colorMS = colorMS;
@@ -413,8 +469,8 @@ Frame* createFrame(Adapter* a, void* view, unsigned width, unsigned height, bool
 {
     mainThread("IDirect3D9::CreateDevice");
     @autoreleasepool {
-        NSView* nativeView = (__bridge NSView*)view;
-        if (!nativeView || ![nativeView isKindOfClass:[NSView class]] ||
+        BF2MetalView* nativeView = (__bridge BF2MetalView*)view;
+        if (!nativeView || ![nativeView isKindOfClass:[BF2MetalView class]] ||
             ![nativeView.layer isKindOfClass:[CAMetalLayer class]]) return nullptr;
         Frame* f = new (std::nothrow) Frame;
         if (!f) return nullptr;
@@ -449,9 +505,13 @@ bool renderable(Frame* f)
     // [CHOSEN, not recovered] Hidden windows remain usable by the GPU harness;
     // miniaturized, detached or zero-sized views/layers cannot recover yet.
     const CGSize size = f->layer.drawableSize;
-    const NSSize bounds = f->view.bounds.size;
+    const CGSize bounds = f->view.bounds.size;
+#if TARGET_OS_IPHONE
+    return f->view.window && size.width > 0 && size.height > 0 && bounds.width > 0 && bounds.height > 0;
+#else
     return f->view.window && !f->view.window.miniaturized &&
         size.width > 0 && size.height > 0 && bounds.width > 0 && bounds.height > 0;
+#endif
 }
 #if defined(BF2_METAL_DEVICE_TESTING)
 void armCommandBufferFailure(Frame* f)
@@ -501,6 +561,10 @@ namespace {
 struct PresentCapture { id<MTLBuffer> buffer; unsigned width=0, height=0, index=0; char label[64]={}; };
 PresentCapture* presentCaptureBegin(Frame* f)
 {
+#if TARGET_OS_IPHONE
+    (void)f;
+    return nullptr; // [CHOSEN, not recovered] iOS port: the PNG writer below is AppKit.
+#endif
     static const char* dir=std::getenv("BF2_PRESENT_PNG");
     if(!dir || !*dir) return nullptr;
     static unsigned presents=0, written=0;
@@ -530,6 +594,7 @@ void presentCaptureWrite(PresentCapture* c, id<MTLCommandBuffer> done)
     const std::unique_ptr<PresentCapture> owned(c);
     bf2hitch::Scope timed(bf2hitch::Capture, c->label);
     if(done) [done waitUntilCompleted];
+#if !TARGET_OS_IPHONE
     const char* dir=std::getenv("BF2_PRESENT_PNG");
     const unsigned char* bgra=static_cast<const unsigned char*>(c->buffer.contents);
     NSBitmapImageRep* rep=[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr pixelsWide:c->width
@@ -545,14 +610,15 @@ void presentCaptureWrite(PresentCapture* c, id<MTLCommandBuffer> done)
     else std::snprintf(path,sizeof(path),"%s/present_%05u.png",dir,c->index);
     const bool ok=png && [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES];
     std::fprintf(stderr,"[TEMP] BF2_PRESENT_PNG: %s %s (%ux%u)\n",ok?"wrote":"FAILED to write",path,c->width,c->height);
+#endif
 }
 }
 PresentResult present(Frame* f,void* window,bool doNotWait)
 {
     mainThread("IDirect3DDevice9::Present");
     @autoreleasepool {
-        NSView* view=window?(__bridge NSView*)window:f->view;
-        if(![view isKindOfClass:[NSView class]] || ![view.layer isKindOfClass:[CAMetalLayer class]])
+        BF2MetalView* view=window?(__bridge BF2MetalView*)window:f->view;
+        if(![view isKindOfClass:[BF2MetalView class]] || ![view.layer isKindOfClass:[CAMetalLayer class]])
             return PresentResult::invalidWindow;
         CAMetalLayer* layer=(CAMetalLayer*)view.layer;
         // Device-loss latch (g3d): a miniaturized/detached/zero-sized view or a failed
@@ -576,7 +642,10 @@ PresentResult present(Frame* f,void* window,bool doNotWait)
             f->presentation=nil;
         }
         layer.device=f->device; layer.pixelFormat=MTLPixelFormatBGRA8Unorm;
-        layer.framebufferOnly=NO; layer.displaySyncEnabled=f->layer.displaySyncEnabled;
+        layer.framebufferOnly=NO;
+#if !TARGET_OS_IPHONE
+        layer.displaySyncEnabled=f->layer.displaySyncEnabled;
+#endif
         if(layer.drawableSize.width<=0 || layer.drawableSize.height<=0) return PresentResult::lost;
         auto& request=f->drawableRequests[(__bridge void*)layer];
         if(!request) request=std::make_shared<DrawableRequest>();
