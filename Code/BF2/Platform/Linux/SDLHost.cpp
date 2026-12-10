@@ -515,7 +515,7 @@ bool ClientHost::createWindow(const HostWindowDesc& desc)
     m_impl->window = SDL_CreateWindow(desc.title.c_str(), desc.width, desc.height,
                                      SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!m_impl->window) { report("create window"); return false; }
-    m_impl->metalView = openbf2ios::createMetalView(m_impl->window);
+    m_impl->metalView = openbf2ios::createMetalView(m_impl->window, desc.width, desc.height);
     if (!m_impl->metalView) { SDL_DestroyWindow(m_impl->window); m_impl->window = nullptr; return false; }
     std::fprintf(stderr, "[iOS] window for a %dx%d game (%s requested)\n", desc.width, desc.height,
                  desc.fullscreen ? "full screen" : "a window");

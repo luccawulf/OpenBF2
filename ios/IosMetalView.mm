@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] iOS port: see IosMetalView.h. Built with ARC.
 #include "IosMetalView.h"
 
+#import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #import <UIKit/UIKit.h>
 #include <SDL3/SDL.h>
@@ -20,27 +21,44 @@
 
 namespace openbf2ios {
 
-void* createMetalView(SDL_Window* window)
+void* createMetalView(SDL_Window* window, int width, int height)
 {
     @autoreleasepool {
         UIWindow* uiwindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
             SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
-        UIView* parent = uiwindow.rootViewController.view ? uiwindow.rootViewController.view : uiwindow;
-        if (!parent) {
+        if (!uiwindow) {
             std::fprintf(stderr, "[iOS] no UIKit window for the Metal view\n");
             return nullptr;
         }
+        // The renderer needs the view inside a visible window (MetalBridge.mm renderable): show the
+        // window and lay it out first, so its root view is in it.
+        [uiwindow makeKeyAndVisible];
+        [uiwindow layoutIfNeeded];
+        UIView* parent = uiwindow.rootViewController.view ? uiwindow.rootViewController.view : uiwindow;
         OpenBF2MetalView* view = [[OpenBF2MetalView alloc] initWithFrame:parent.bounds];
         view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         view.userInteractionEnabled = NO;
         view.opaque = YES;
         view.backgroundColor = UIColor.blackColor;
         CAMetalLayer* layer = (CAMetalLayer*)view.layer;
+        layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+        layer.opaque = YES;
         layer.contentsGravity = kCAGravityResize;
-        layer.contentsScale = uiwindow.screen.nativeScale;
+        layer.contentsScale = 1.0;
+        // The game's back buffer, as the Mac host's layer starts; the renderer's reset keeps it.
+        layer.drawableSize = CGSizeMake(width > 0 ? width : 800, height > 0 ? height : 600);
         [parent addSubview:view];
-        std::printf("[iOS] Metal view %.0f x %.0f points, screen scale %.1f\n", view.bounds.size.width,
-            view.bounds.size.height, uiwindow.screen.nativeScale);
+        if (!view.window) {
+            // The root view is not in the window yet: put the view on the window itself, in front.
+            [view removeFromSuperview];
+            view.frame = uiwindow.bounds;
+            [uiwindow addSubview:view];
+            [uiwindow bringSubviewToFront:view];
+        }
+        std::printf("[iOS] Metal view %.0f x %.0f points (screen scale %.1f), drawable %.0f x %.0f, %s\n",
+            view.bounds.size.width, view.bounds.size.height, uiwindow.screen.nativeScale,
+            layer.drawableSize.width, layer.drawableSize.height,
+            !view.window ? "NOT in a window" : view.superview == uiwindow ? "on the window" : "on the root view");
         std::fflush(stdout);
         return (__bridge_retained void*)view;
     }

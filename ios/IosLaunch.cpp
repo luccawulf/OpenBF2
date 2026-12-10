@@ -103,7 +103,9 @@ void openLog()
     const std::string log = g_documents + "/" + kLogFile;
     const std::string previous = g_documents + "/openbf2-log-previous.txt";
     if (isFile(log)) std::rename(log.c_str(), previous.c_str());
-    if (std::freopen(log.c_str(), "w", stdout)) std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    // Both streams append, so neither writes over what the other wrote.
+    if (FILE* fresh = std::fopen(log.c_str(), "w")) std::fclose(fresh);
+    if (std::freopen(log.c_str(), "a", stdout)) std::setvbuf(stdout, nullptr, _IOLBF, 0);
     if (std::freopen(log.c_str(), "a", stderr)) std::setvbuf(stderr, nullptr, _IONBF, 0);
 }
 

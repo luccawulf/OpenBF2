@@ -471,14 +471,25 @@ Frame* createFrame(Adapter* a, void* view, unsigned width, unsigned height, bool
     @autoreleasepool {
         BF2MetalView* nativeView = (__bridge BF2MetalView*)view;
         if (!nativeView || ![nativeView isKindOfClass:[BF2MetalView class]] ||
-            ![nativeView.layer isKindOfClass:[CAMetalLayer class]]) return nullptr;
+            ![nativeView.layer isKindOfClass:[CAMetalLayer class]]) {
+#if TARGET_OS_IPHONE
+            std::fprintf(stderr, "[iOS] CreateDevice: the window handle is not a Metal view\n");
+#endif
+            return nullptr;
+        }
         Frame* f = new (std::nothrow) Frame;
         if (!f) return nullptr;
         f->device = a->device;
         f->view = nativeView;
         f->layer = (CAMetalLayer*)nativeView.layer;
         f->queue = [f->device newCommandQueue];
-        if (!f->queue || !reset(f, width, height, vsync, depth, samples)) { delete f; return nullptr; }
+        if (!f->queue || !reset(f, width, height, vsync, depth, samples)) {
+#if TARGET_OS_IPHONE
+            std::fprintf(stderr, "[iOS] CreateDevice: Metal frame %ux%u (depth %d, samples %u) failed\n",
+                         width, height, depth ? 1 : 0, samples);
+#endif
+            delete f; return nullptr;
+        }
         return f;
     }
 }
@@ -507,7 +518,15 @@ bool renderable(Frame* f)
     const CGSize size = f->layer.drawableSize;
     const CGSize bounds = f->view.bounds.size;
 #if TARGET_OS_IPHONE
-    return f->view.window && size.width > 0 && size.height > 0 && bounds.width > 0 && bounds.height > 0;
+    const bool ok = f->view.window && size.width > 0 && size.height > 0 && bounds.width > 0 && bounds.height > 0;
+    static int reported = 0;
+    if (!ok && reported < 5) {
+        ++reported;
+        std::fprintf(stderr, "[iOS] Metal view not renderable: window %s, drawable %.0f x %.0f, bounds %.0f x %.0f\n",
+                     f->view.window ? "yes" : "NO", size.width, size.height, bounds.width, bounds.height);
+        std::fflush(stderr);
+    }
+    return ok;
 #else
     return f->view.window && !f->view.window.miniaturized &&
         size.width > 0 && size.height > 0 && bounds.width > 0 && bounds.height > 0;

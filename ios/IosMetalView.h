@@ -10,9 +10,10 @@ struct SDL_Window;
 
 namespace openbf2ios {
 
-// Creates the view over the window's root view; null on failure. The result is a retained
-// UIView* (bridged), owned until destroyMetalView.
-void* createMetalView(SDL_Window* window);
+// Creates the view over the window's root view, its drawable sized to the game's width x height
+// (as the Mac host sizes its layer); null on failure. The result is a retained UIView* (bridged),
+// owned until destroyMetalView.
+void* createMetalView(SDL_Window* window, int width, int height);
 void destroyMetalView(void* view);
 // The screen's size in points and in pixels (the iPad Pro 10.5: 1112 x 834 and 2224 x 1668).
 void screenSizes(int& pointsWide, int& pointsHigh, int& pixelsWide, int& pixelsHigh);
