@@ -3,11 +3,12 @@
 # from an ad-hoc signature, for Feather or another sideloading app to sign. Runs on a Mac with
 # Xcode, CMake, Ninja and the native effect tools (.github/workflows/ios.yml installs them), from
 # the repository's root. The IPA holds none of the game's files.
-#   ios/build.sh [version] [build]
+#   ios/build.sh [version] [build] [deps]    (deps: only the libraries, for the CI's cache)
 set -euo pipefail
 
 VERSION="${1:-0.1.0}"
 BUILD="${2:-1}"
+ONLY="${3:-}"
 ROOT="$(pwd)"
 SDL_TAG="release-3.4.22"
 OPENAL_TAG="1.25.2"
@@ -52,6 +53,9 @@ fi
 # on the device while a level loads, as on the Mac.
 echo "== native effect libraries"
 bash ios/build-nativefx.sh "$ROOT/build/nativefx-ios" "$DEPLOY"
+if [ "$ONLY" = deps ]; then
+	exit 0
+fi
 
 # The game, as OpenBF2.app.
 echo "== OpenBF2 $VERSION ($BUILD)"

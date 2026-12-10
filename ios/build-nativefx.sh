@@ -47,7 +47,7 @@ if [ ! -f "$bld/.libs/libvkd3d-shader.a" ]; then
 	cflags="-O2 -g $IOS_CFLAGS -DVKD3D_NO_TRACE_MESSAGES -DVKD3D_NO_DEBUG_MESSAGES"
 	if ! (cd "$bld" && CC="$CLANG" OBJC="$CLANG" CFLAGS="$cflags" LDFLAGS="$IOS_CFLAGS" \
 		SONAME_LIBVULKAN=libvulkan.dylib \
-		"$ROOT/$src/configure" --build="$(sh "$ROOT/$src/bin/config.guess")" --host=aarch64-apple-darwin \
+		"$src/configure" --build="$(sh "$src/bin/config.guess")" --host=aarch64-apple-darwin \
 		--disable-tests --disable-demos --disable-shared \
 		--without-ncurses --without-opengl --without-xcb --without-spirv-tools) > "$OUT/logs/vkd3d-configure.log" 2>&1; then
 		tail -60 "$OUT/logs/vkd3d-configure.log"

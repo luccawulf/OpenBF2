@@ -40,6 +40,8 @@ const char* const kDefaultOptions =
     "# your Battlefield 2 1.50 folder, at least mods/bf2, python and pylib-2.3.4.zip.\n"
     "+modPath mods/bf2\n"
     "+fullscreen 1\n"
+    "# Skips the intro movies (the Movies folder can stay off the device).\n"
+    "+restart 1\n"
     "# More examples (remove the # to use one):\n"
     "# +playerName <your profile>\n";
 

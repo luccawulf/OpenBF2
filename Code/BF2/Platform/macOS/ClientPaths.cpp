@@ -45,6 +45,13 @@ std::string makeClientDataDirectory()
         if (at != path.size() && path[at] != '/')
             continue;
         const std::string part = path.substr(0, at);
+#if defined(BF2_IOS_CLIENT)
+        // [CHOSEN, not recovered] iOS port: the app's sandbox may refuse mkdir on the existing
+        // folders above its container with EPERM instead of EEXIST; skip the ones that exist.
+        struct stat existing;
+        if (stat(part.c_str(), &existing) == 0 && S_ISDIR(existing.st_mode))
+            continue;
+#endif
         if (mkdir(part.c_str(), 0700) != 0 && errno != EEXIST)
             pathFailure("mkdir", part, errno);
         struct stat info;

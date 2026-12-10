@@ -40,6 +40,26 @@ jobs:
           echo "WIDL=$(brew --prefix mingw-w64)/toolchain-x86_64/bin/x86_64-w64-mingw32-widl" >> "$GITHUB_ENV"
           xcodebuild -version
           cmake --version
+      - name: Restore the iOS libraries (SDL3, OpenAL Soft, vkd3d-shader, MojoShader)
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/sdl-ios-prefix
+            build/openal-ios-prefix
+            build/nativefx-ios
+          key: ios-deps-sdl3.4.22-al1.25.2-${{ hashFiles('ios/build-nativefx.sh', 'tools/macos/vkd3d-patches/**', 'tools/macos/d3dxfx/patches/**', 'tools/macos/nativefx/headers.mk', 'tools/macos/nativefx/patch-mojo.py') }}
+      - name: Build the iOS libraries
+        run: bash ios/build.sh "$OPENBF2_VERSION" "$OPENBF2_BUILD" deps 2>&1 | tee build-deps.log
+      - name: Keep the iOS libraries for the next run
+        if: steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/sdl-ios-prefix
+            build/openal-ios-prefix
+            build/nativefx-ios
+          key: ${{ steps.deps.outputs.cache-primary-key }}
       - name: Build the IPA
         run: bash ios/build.sh "$OPENBF2_VERSION" "$OPENBF2_BUILD" 2>&1 | tee build-ios.log
       - name: Upload the IPA
@@ -53,5 +73,7 @@ jobs:
         with:
           name: build-log
           path: |
+            build-deps.log
             build-ios.log
             build/nativefx-ios/logs/*.log
+            build/ios-configure.log
