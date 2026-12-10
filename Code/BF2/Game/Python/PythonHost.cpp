@@ -34,6 +34,12 @@
 #include "../Persistence/IStatsManager.h" // GameSpy snapshot/new/end wrappers
 #include "../Persistence/IPlayerStats.h"  // pers_getStatsKeyVal current-object view
 #include "../../IO/File/FileManager.h"  // initializeGameMode probes the .py through io::fileManager
+#if defined(BF2_IOS_CLIENT)
+// [CHOSEN, not recovered] iOS port (ios/README.md): the app carries Python 2.3.4's standard library
+// (built from External/python-embedded/py-src-2.3.4/Lib); this names the pylib zip to search: the
+// game folder's own when it has one, otherwise the app's copy (ios/IosLaunch.cpp).
+const char* openbf2iosPylibPath();
+#endif
 #include "../Objects/IObject.h"          // typed dispatch - the retired slot views
 #include "../Objects/IObjectTemplate.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // trig_create's template lookup
@@ -2186,8 +2192,13 @@ bool PythonHost::initialize(bool minimal)
     if (!modDir.empty() && modDir.compare("mods/bf2") != 0)
         extra = "'" + modDir + "/python' , ";            // omitted for a stock bf2 server
 
+#if defined(BF2_IOS_CLIENT)
+    const std::string pylib = openbf2iosPylibPath();
+#else
+    const std::string pylib = "pylib-2.3.4.zip";
+#endif
     const std::string script =
-        std::string("import sys\nsys.path = [ 'pylib-2.3.4.zip', '") + "python" + "' , "
+        std::string("import sys\nsys.path = [ '") + pylib + "', '" + "python" + "' , "
         + extra + "'mods/bf2/python' , 'admin' ]";
     PyRun_SimpleString(const_cast<char*>(script.c_str()));
 

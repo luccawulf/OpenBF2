@@ -21,8 +21,10 @@ onto your device yourself.
 - **Shaders:** compiled on the device while a level loads, as on the Mac: vkd3d-shader and
   MojoShader built for iOS by `build-nativefx.sh`, then Metal.
 - **Sound:** OpenAL Soft, built for iOS and linked in (`IosOpenAL.cpp`).
-- **Game scripts:** the vendored Python 2.3.4, linked in; the standard library comes from your
-  game folder's `pylib-2.3.4.zip`.
+- **Game scripts:** the vendored Python 2.3.4, linked in. Its standard library comes from your
+  game folder's `pylib-2.3.4.zip`, or, without one, from the app's own copy: `ios/build.sh` zips
+  it from the CPython 2.3.4 sources in the repo (the same files as the game's zip) and ships
+  Python's licence beside it. BF2's own scripts (`python/`, `mods/bf2/python`) stay with your files.
 - **Files:** the game folder is `Documents/Battlefield 2` and the working folder. iOS disks are
   case-sensitive, so the Linux client's case-insensitive file lookup is on. Profiles and the
   shader cache live in the app's `Library/Application Support/OpenBF2`.
@@ -37,9 +39,9 @@ prints goes to `Documents/openbf2-log.txt`; the previous run's log is kept as
 ## Copying the game
 
 Into the app's Documents folder (Files app: On My iPad → OpenBF2), as `Battlefield 2`, with at
-least `pylib-2.3.4.zip`, `python/` and `mods/bf2/` (the `*_client.zip` and `*_server.zip` archives,
-`Settings`, `Localization`, `AI`, `python` and the levels you want). Movies and the booster packs
-can stay out to save room.
+least `python/` and `mods/bf2/` (the `*_client.zip` and `*_server.zip` archives,
+`Settings`, `Localization`, `AI`, `python` and the levels you want). The movies can stay out to
+save room; the booster archives can't, because `ClientArchives.con` mounts them.
 
 ## Building
 

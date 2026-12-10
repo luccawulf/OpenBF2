@@ -37,7 +37,7 @@ const char* const kDefaultOptions =
     "# line. Lines starting with # are ignored.\n"
     "#\n"
     "# The game's files go into Documents/Battlefield 2 (Files app: On My iPad, OpenBF2):\n"
-    "# your Battlefield 2 1.50 folder, at least mods/bf2, python and pylib-2.3.4.zip.\n"
+    "# your Battlefield 2 1.50 folder, at least mods/bf2 and python.\n"
     "+modPath mods/bf2\n"
     "+fullscreen 1\n"
     "# Skips the intro movies (the Movies folder can stay off the device).\n"
@@ -46,6 +46,7 @@ const char* const kDefaultOptions =
     "# +playerName <your profile>\n";
 
 std::string g_documents;
+std::string g_pylib = "pylib-2.3.4.zip";
 std::vector<std::string> g_arguments;
 std::vector<char*> g_argv;
 
@@ -165,7 +166,7 @@ bool prepareLaunch(int& argc, char**& argv)
         const std::string message = "Battlefield 2's files are not there yet.\n\n"
             "Copy your Battlefield 2 folder (version 1.50) into this app's Documents folder "
             "(Files app: On My iPad, OpenBF2), so that this folder exists:\n\n" + game + "/mods/bf2\n\n"
-            "It needs at least mods/bf2, python and pylib-2.3.4.zip. Then open the app again. "
+            "It needs at least mods/bf2 and python. Then open the app again. "
             "The start-up options are in " + kOptionsFile + ".";
         std::fprintf(stderr, "openbf2: %s\n", message.c_str());
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "OpenBF2", message.c_str(), nullptr);
@@ -175,7 +176,17 @@ bool prepareLaunch(int& argc, char**& argv)
         std::fprintf(stderr, "openbf2: cannot enter %s: %s\n", game.c_str(), std::strerror(errno));
         return false;
     }
-    for (const char* needed : {"pylib-2.3.4.zip", "python/bf2/__init__.py", "mods/bf2/Objects_client.zip",
+    // Python's standard library: the game folder's pylib-2.3.4.zip, or else the app's own copy,
+    // built from the CPython 2.3.4 sources (ios/build.sh).
+    if (!isFile(g_pylib)) {
+        const char* base = SDL_GetBasePath();
+        const std::string bundled = std::string(base ? base : "") + "python/pylib-2.3.4.zip";
+        if (isFile(bundled)) g_pylib = bundled;
+    }
+    std::printf("Python library: %s\n", g_pylib == "pylib-2.3.4.zip" ? "the game folder's pylib-2.3.4.zip"
+                                                                     : g_pylib.c_str());
+    std::fflush(stdout);
+    for (const char* needed : {"python/bf2/__init__.py", "mods/bf2/Objects_client.zip",
                                "mods/bf2/Common_client.zip", "mods/bf2/Menu_client.zip", "mods/bf2/Fonts_client.zip"}) {
         if (!isFile(needed)) std::fprintf(stderr, "openbf2: missing in the game folder: %s\n", needed);
     }
@@ -190,3 +201,8 @@ bool prepareLaunch(int& argc, char**& argv)
 }
 
 } // namespace openbf2ios
+
+const char* openbf2iosPylibPath()
+{
+    return openbf2ios::g_pylib.c_str();
+}

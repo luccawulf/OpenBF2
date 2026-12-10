@@ -76,6 +76,30 @@ plutil -lint "$APP/Info.plist"
 otool -L "$APP/OpenBF2"
 lipo "$APP/OpenBF2" -verify_arch arm64
 
+# Python 2.3.4's standard library inside the app, for a game folder without pylib-2.3.4.zip:
+# built from the vendored CPython sources (the same files as the game's zip, which is Lib/ without
+# email/test), with Python's licence beside it. The game's own scripts stay with the player's files.
+PYSRC="Code/BF2/External/python-embedded/py-src-2.3.4"
+mkdir -p "$APP/python"
+python3 -I - "$PYSRC/Lib" "$APP/python/pylib-2.3.4.zip" <<'PY'
+import os, sys, zipfile
+lib, out = sys.argv[1:3]
+count = 0
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(lib):
+        dirs.sort()
+        rel = os.path.relpath(root, lib).replace(os.sep, '/')
+        if rel == 'email/test' or rel.startswith('email/test/'):
+            continue
+        for name in sorted(files):
+            if name.endswith(('.pyc', '.pyo')):
+                continue
+            z.write(os.path.join(root, name), name if rel == '.' else rel + '/' + name)
+            count += 1
+print('pylib-2.3.4.zip: %d files, %d bytes' % (count, os.path.getsize(out)))
+PY
+cp "$PYSRC/LICENSE" "$APP/python/LICENSE-Python-2.3.4.txt"
+
 # Ad-hoc signature (Feather signs it again with its certificate), then the IPA.
 codesign --force --sign - --timestamp=none "$APP"
 rm -rf build/ios/Payload "build/ios/OpenBF2-$VERSION.ipa"
