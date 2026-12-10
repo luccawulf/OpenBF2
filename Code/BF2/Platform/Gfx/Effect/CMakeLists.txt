@@ -15,6 +15,13 @@ target_compile_features(bf2_fx_native PUBLIC cxx_std_17)
 target_compile_definitions(bf2_fx_native PRIVATE DEDICATED=0 BF2_IMAGE_RENDDX9=1)
 target_compile_options(bf2_fx_native PRIVATE
     "SHELL:-include ${BF2_ROOT}/Core/BuildConfig.h" -Wall -Wextra -Werror -Wno-deprecated-declarations)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # [CHOSEN, not recovered] iOS port (ios/README.md): Xcode 26's clang applies the indentation
+    # heuristic GCC does on Linux (below) to the same compact statements.
+    foreach(_target bf2_fx_runtime bf2_fx_native)
+        target_compile_options(${_target} PRIVATE -Wno-misleading-indentation)
+    endforeach()
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(OpenSSL REQUIRED COMPONENTS Crypto)
     target_link_libraries(bf2_fx_runtime PRIVATE OpenSSL::Crypto)

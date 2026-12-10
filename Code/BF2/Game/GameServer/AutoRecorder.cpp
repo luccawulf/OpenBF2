@@ -72,7 +72,13 @@ const char* process_autodemo_synchronized_(const char* hookProgram, const char* 
     std::ostringstream oss;
     oss << hookProgram << " " << file;
     const std::string command = oss.str();
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port: an iOS app cannot start programs (the SDK has no system()),
+    // so the hook reports the failure system(3) itself reports when it cannot fork.
+    const int status = -1;
+#else
     const int status = std::system(command.c_str());
+#endif
     if (status == 0)
         return 0;
     if (status == -1)

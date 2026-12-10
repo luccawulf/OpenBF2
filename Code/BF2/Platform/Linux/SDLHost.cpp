@@ -765,9 +765,9 @@ std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
     // full pixels (an iPad Pro 10.5: 1112x834 and 2224x1668), each scaled to the screen.
     int pointsW = 0, pointsH = 0, pixelsW = 0, pixelsH = 0;
     openbf2ios::screenSizes(pointsW, pointsH, pixelsW, pixelsH);
-    const HostDisplayModeInfo modes[] = {{800, 600, 60, 32}, {1024, 768, 60, 32},
+    const HostDisplayModeInfo iosModes[] = {{800, 600, 60, 32}, {1024, 768, 60, 32},
         {pointsW, pointsH, 60, 32}, {pixelsW, pixelsH, 60, 32}};
-    for (const HostDisplayModeInfo& mode : modes) {
+    for (const HostDisplayModeInfo& mode : iosModes) {
         if (mode.width <= 0 || mode.height <= 0) continue;
         if (std::find_if(result.begin(), result.end(), [&](const HostDisplayModeInfo& m) {
             return m.width == mode.width && m.height == mode.height;
@@ -777,7 +777,7 @@ std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
         return a.width != b.width ? a.width < b.width : a.height < b.height;
     });
     return result;
-#endif
+#else
     int count = 0;
     SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
     for (int i = 0; i < count; ++i) {
@@ -788,6 +788,7 @@ std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
     }
     SDL_free(modes);
     return result;
+#endif
 }
 HostDisplayModeInfo ClientHost::desktopMode() const
 {
