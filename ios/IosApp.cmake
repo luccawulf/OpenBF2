@@ -1,7 +1,7 @@
 # [CHOSEN, not recovered] The iOS/iPadOS app, OpenBF2 (ios/README.md): the bf2_client executable
 # as OpenBF2.app. Included from CMakeLists.txt's client section when BF2_BUILD_IOS.
-set(OPENBF2_VERSION "0.3.0" CACHE STRING "OpenBF2's version (CFBundleShortVersionString)")
-set(OPENBF2_BUILD "6" CACHE STRING "OpenBF2's build number (CFBundleVersion)")
+set(OPENBF2_VERSION "0.3.1" CACHE STRING "OpenBF2's version (CFBundleShortVersionString)")
+set(OPENBF2_BUILD "7" CACHE STRING "OpenBF2's build number (CFBundleVersion)")
 set(OPENBF2_IOS "${CMAKE_CURRENT_SOURCE_DIR}/ios")
 
 target_sources(bf2_client PRIVATE
@@ -9,6 +9,7 @@ target_sources(bf2_client PRIVATE
     "${OPENBF2_IOS}/IosLaunch.cpp"
     "${OPENBF2_IOS}/IosMetalView.mm"
     "${OPENBF2_IOS}/IosOpenAL.cpp"
+    "${OPENBF2_IOS}/IosAudioSession.mm"
     "${OPENBF2_IOS}/IosPad.cpp"
     "${OPENBF2_IOS}/StatusMonitorIos.cpp")
 set_source_files_properties("${OPENBF2_IOS}/IosMetalView.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -26,6 +27,8 @@ if(NOT EXISTS "${OPENBF2_OPENAL_PREFIX}/lib/libopenal.a")
 endif()
 set_source_files_properties("${OPENBF2_IOS}/IosOpenAL.cpp" PROPERTIES
     INCLUDE_DIRECTORIES "${OPENBF2_OPENAL_PREFIX}/include")
+set_source_files_properties("${OPENBF2_IOS}/IosAudioSession.mm" PROPERTIES
+    INCLUDE_DIRECTORIES "${OPENBF2_OPENAL_PREFIX}/include" COMPILE_OPTIONS "-fobjc-arc")
 target_link_libraries(bf2_client PRIVATE SDL3::SDL3 "${OPENBF2_OPENAL_PREFIX}/lib/libopenal.a"
     iconv
     "-framework UIKit" "-framework QuartzCore" "-framework Metal" "-framework GameController"

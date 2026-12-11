@@ -21,7 +21,9 @@ onto your device yourself.
 - **Shaders:** compiled on the device while a level loads, as on the Mac: vkd3d-shader and
   MojoShader built for iOS by `build-nativefx.sh`, then Metal.
 - **Sound:** OpenAL Soft, built for iOS and linked in (`IosOpenAL.cpp`); it counts as BF2's
-  "System OpenAL" provider. Its own errors go to `Documents/openal-log.txt`.
+  "System OpenAL" provider. Its own errors go to `Documents/openal-log.txt`. The audio session
+(Playback) is set up at launch, and OpenAL Soft is resumed after iOS interrupts it
+(`IosAudioSession.mm`).
 - **Bots:** BF2's AI library is built for iOS and packed as `Frameworks/aidll.framework`, which
   the engine's library loader opens on iOS.
 - **Game scripts:** the vendored Python 2.3.4, linked in. Its standard library comes from your
