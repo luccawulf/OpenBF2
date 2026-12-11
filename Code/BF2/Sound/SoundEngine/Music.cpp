@@ -15,6 +15,9 @@
 #include "Win32System.h"
 
 #include <climits>
+#if defined(BF2_IOS_CLIENT)
+#include <cstdio>
+#endif
 #include <list>
 #include <sstream>
 #include <string>
@@ -83,6 +86,13 @@ void __cdecl musicThreadMain(win32::Thread* thread)
     threadError(errors, "alSourcef (AL_GAIN)");
     al_SourcePlay(source);
     threadError(errors, "alSourcePlay");
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port: the music stream's state, every 5 s for its first 30 s
+    // (the worker sleeps 10 ms a pass), and its OpenAL errors at once instead of at the stop.
+    int iosPasses = 0;
+    for (std::list<std::string>::const_iterator it = errors->begin(); it != errors->end(); ++it)
+        std::fprintf(stderr, "[iOS music] %s\n", it->c_str());
+#endif
     bool  fading      = false;
     float fade        = 1.0f;
     float fadeSeconds = 0.0f;
@@ -105,6 +115,18 @@ void __cdecl musicThreadMain(win32::Thread* thread)
         }
         gain = (float) s_volumeMilli * 0.001f * fade;
         al_Sourcef(source, AL_GAIN, gain);
+#if defined(BF2_IOS_CLIENT)
+        if (iosPasses % 500 == 0 && iosPasses <= 3000)
+        {
+            ALint state = 0, queued = 0, processed = 0;
+            al_GetSourcei(source, AL_SOURCE_STATE, &state);
+            al_GetSourcei(source, AL_BUFFERS_QUEUED, &queued);
+            al_GetSourcei(source, AL_BUFFERS_PROCESSED, &processed);
+            std::fprintf(stderr, "[iOS music] %.0f s: %s, gain %.2f, %d buffers queued, %d played\n",
+                         iosPasses * 0.01, state == AL_PLAYING ? "playing" : "NOT playing", gain, queued, processed);
+        }
+        ++iosPasses;
+#endif
         if (gain > 0.0f)
         {
             for (int k = 2; k; --k)
@@ -173,6 +195,10 @@ bool musicLoad(const char* name)
 
 bool musicPlay()
 {
+#if defined(BF2_IOS_CLIENT)
+    if (!s_musicFile) std::fprintf(stderr, "[iOS music] play requested with no music file\n");
+    else if (!g_soundEngineInstance->isInitialized()) std::fprintf(stderr, "[iOS music] play requested before the sound engine is up\n");
+#endif
     if (!s_musicFile)
         return false;
     musicStop(0.0f);
@@ -180,6 +206,10 @@ bool musicPlay()
     {
         s_errors.clear();
         s_musicFile->load(44100, 16);
+#if defined(BF2_IOS_CLIENT)
+        std::fprintf(stderr, "[iOS music] %s: %s\n", s_musicFile->m_name.c_str(),
+                     s_musicFile->m_loaded ? "loaded, starting the music thread" : "NOT loaded");
+#endif
         if (s_musicFile->m_loaded)
         {
             s_musicPlaying = true;

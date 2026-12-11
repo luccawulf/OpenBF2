@@ -259,11 +259,12 @@ public:
     // the log, the only place a device test can show them.
     virtual void  error(const char* message, const char*, int) { std::fprintf(stderr, "SND-ERR: %s\n", message ? message : ""); }
     virtual void  warning(const char* message, const char*, int) { std::fprintf(stderr, "SND-WRN: %s\n", message ? message : ""); }
+    virtual void  info(const char* message, const char*, int) { std::fprintf(stderr, "SND-INF: %s\n", message ? message : ""); }
 #else
     virtual void  error(const char*, const char*, int) {}
     virtual void  warning(const char*, const char*, int) {}
-#endif
     virtual void  info(const char*, const char*, int) {}
+#endif
     virtual void  assertFailed(const char*, const char*, int) {}
     virtual void  debug(const char*, const char*, int) {}
 

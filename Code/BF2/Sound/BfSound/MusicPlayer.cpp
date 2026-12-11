@@ -40,6 +40,10 @@ void MusicPlayer::startMenuMusic()
     if (!host)
         return;
     const IModInfo::Mod* mod = static_cast<IModInfo*>(host->getModInfo())->getCurrentMod();
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port: which music the menu asks for (the music tests).
+    std::fprintf(stderr, "[iOS music] menu music: %s\n", mod ? ("\"" + mod->music + "\"").c_str() : "no current mod");
+#endif
     if (mod && g_bfSound->loadMusic(mod->music))
     {
         g_bfSound->engine()->playMusic();
@@ -59,6 +63,10 @@ void MusicPlayer::startMapMusic(const char* levelPath)
     if (!mapName.empty())
         mapName.erase(mapName.size() - 1);
     const IModInfo::Map* map = static_cast<IModInfo*>(host->getModInfo())->getMap(mapName);
+#if defined(BF2_IOS_CLIENT)
+    std::fprintf(stderr, "[iOS music] map music for \"%s\": %s\n", mapName.c_str(),
+                 map ? ("\"" + map->music + "\"").c_str() : "no map info");
+#endif
     if (map)
     {
         ISoundEngine* engine = g_bfSound->engine(); // PE queries the engine before c_str().
