@@ -23,6 +23,10 @@ Frame* createFrame(Adapter*, void* view, unsigned width, unsigned height, bool v
                    unsigned samples = 1);
 void destroyFrame(Frame*);
 bool reset(Frame*, unsigned width, unsigned height, bool vsync, bool depth, unsigned samples = 1);
+// [CHOSEN, not recovered] iOS port: the full-screen refresh rate the game chose (0: none). On iOS it
+// is the frame cap: frames are presented at most that often, which is also how a ProMotion screen
+// is asked for 120 Hz.
+void setPresentRate(Frame*, unsigned refreshHz);
 // True when the GPU renders a colour (BGRA8) and D24S8-class depth target at this sample count.
 bool supportsSamples(Adapter*, unsigned samples);
 // The GPU's recommended working set in bytes (IDirect3DDevice9::GetAvailableTextureMem).

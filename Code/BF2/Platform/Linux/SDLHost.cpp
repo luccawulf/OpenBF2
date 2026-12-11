@@ -502,9 +502,9 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
         dispatch([&](IHostEventListener& listener) { listener.onKey(translated); });
         if (down && (dik == 1 || dik == 15)) text(std::u16string(1, dik == 1 ? char16_t(27) : char16_t(9)), dik, false, mod);
     }
-    void padButton(int button, bool down, float x, float y) override
+    void padButton(int button, bool down, float x, float y, int clicks) override
     {
-        const HostMouseButtonEvent translated{button, down, 1, x, y, captured(), ClientHost::tickCountMs()};
+        const HostMouseButtonEvent translated{button, down, clicks, x, y, captured(), ClientHost::tickCountMs()};
         dispatch([&](IHostEventListener& listener) { listener.onMouseButton(translated); });
     }
     void padMotion(float dx, float dy, float x, float y) override
@@ -577,7 +577,19 @@ bool ClientHost::createWindow(const HostWindowDesc& desc)
 #if !defined(BF2_IOS_CLIENT)
     if (!desc.fullscreen) SDL_SetWindowPosition(m_impl->window, desc.x, desc.y);
 #endif
-    if (!SDL_StartTextInput(m_impl->window)) { report("start text input"); destroyWindow(); return false; }
+#if defined(BF2_IOS_CLIENT)
+    // Typing stays on for a keyboard, without autocorrection or iPadOS's suggestion bar.
+    const SDL_PropertiesID textProps = SDL_CreateProperties();
+    SDL_SetBooleanProperty(textProps, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+    SDL_SetNumberProperty(textProps, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, SDL_CAPITALIZE_NONE);
+    SDL_SetNumberProperty(textProps, SDL_PROP_TEXTINPUT_TYPE_NUMBER, SDL_TEXTINPUT_TYPE_TEXT);
+    const bool textStarted = SDL_StartTextInputWithProperties(m_impl->window, textProps);
+    SDL_DestroyProperties(textProps);
+    if (textStarted) openbf2ios::quietTextInput(m_impl->window);
+#else
+    const bool textStarted = SDL_StartTextInput(m_impl->window);
+#endif
+    if (!textStarted) { report("start text input"); destroyWindow(); return false; }
     setCursorShape(HostCursorArrow);
     m_impl->focus((SDL_GetWindowFlags(m_impl->window) & SDL_WINDOW_INPUT_FOCUS) != 0);
     return true;
@@ -809,19 +821,24 @@ std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
     std::vector<HostDisplayModeInfo> result;
 #if defined(BF2_IOS_CLIENT)
     // The game's resolutions on iOS: the classic 4:3 sizes, the screen's size in points and its
-    // full pixels (an iPad Pro 10.5: 1112x834 and 2224x1668), each scaled to the screen.
+    // full pixels (an iPad Pro 10.5: 1112x834 and 2224x1668), each scaled to the screen, at 60 Hz
+    // and at the screen's highest rate (120 Hz on ProMotion screens). The rate is the frame cap
+    // (MetalBridge.mm setPresentRate).
     int pointsW = 0, pointsH = 0, pixelsW = 0, pixelsH = 0;
     openbf2ios::screenSizes(pointsW, pointsH, pixelsW, pixelsH);
-    const HostDisplayModeInfo iosModes[] = {{800, 600, 60, 32}, {1024, 768, 60, 32},
-        {pointsW, pointsH, 60, 32}, {pixelsW, pixelsH, 60, 32}};
-    for (const HostDisplayModeInfo& mode : iosModes) {
-        if (mode.width <= 0 || mode.height <= 0) continue;
-        if (std::find_if(result.begin(), result.end(), [&](const HostDisplayModeInfo& m) {
-            return m.width == mode.width && m.height == mode.height;
-        }) == result.end()) result.push_back(mode);
+    const int maxHz = openbf2ios::screenMaxRefresh();
+    const int sizes[][2] = {{800, 600}, {1024, 768}, {pointsW, pointsH}, {pixelsW, pixelsH}};
+    for (const auto& size : sizes) {
+        for (const int hz : {60, maxHz}) {
+            const HostDisplayModeInfo mode{size[0], size[1], hz, 32};
+            if (mode.width <= 0 || mode.height <= 0) continue;
+            if (std::find_if(result.begin(), result.end(), [&](const HostDisplayModeInfo& m) {
+                return m.width == mode.width && m.height == mode.height && m.refreshHz == mode.refreshHz;
+            }) == result.end()) result.push_back(mode);
+        }
     }
     std::sort(result.begin(), result.end(), [](const HostDisplayModeInfo& a, const HostDisplayModeInfo& b) {
-        return a.width != b.width ? a.width < b.width : a.height < b.height;
+        return a.width != b.width ? a.width < b.width : a.height != b.height ? a.height < b.height : a.refreshHz < b.refreshHz;
     });
     return result;
 #else
@@ -840,9 +857,10 @@ std::vector<HostDisplayModeInfo> ClientHost::displayModes() const
 HostDisplayModeInfo ClientHost::desktopMode() const
 {
 #if defined(BF2_IOS_CLIENT)
+    // The screen's size in points: what a new profile starts at (full pixels are in the list).
     int pointsW = 0, pointsH = 0, pixelsW = 0, pixelsH = 0;
     openbf2ios::screenSizes(pointsW, pointsH, pixelsW, pixelsH);
-    return {pixelsW, pixelsH, 60, 32};
+    return {pointsW, pointsH, 60, 32};
 #endif
     const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     if (!mode) { report("desktop mode"); return {}; }

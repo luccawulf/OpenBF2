@@ -60,7 +60,20 @@ void PadMapper::setButton(int slot, int mouseButton, bool down, PadSink& sink)
 {
     if (m_buttonDown[slot] == down) return;
     m_buttonDown[slot] = down;
-    sink.padButton(mouseButton, down, m_captured ? m_width * 0.5f : m_x, m_captured ? m_height * 0.5f : m_y);
+    const float x = m_captured ? m_width * 0.5f : m_x, y = m_captured ? m_height * 0.5f : m_y;
+    if (down) {
+        // A second press within 400 ms near the first is a double-click, as a mouse's would be.
+        const unsigned long long now = SDL_GetTicksNS();
+        const float dx = x - m_lastClickX[slot], dy = y - m_lastClickY[slot];
+        const float near = 0.02f * std::max(m_width, m_height);
+        const bool second = !m_captured && m_clicks[slot] == 1 && m_lastClickNs[slot] &&
+                            now - m_lastClickNs[slot] < 400000000ull && dx * dx + dy * dy <= near * near;
+        m_clicks[slot] = second ? 2 : 1;
+        m_lastClickNs[slot] = second ? 0 : now;
+        m_lastClickX[slot] = x;
+        m_lastClickY[slot] = y;
+    }
+    sink.padButton(mouseButton, down, x, y, m_clicks[slot]);
 }
 
 void PadMapper::releaseAll(PadSink& sink)

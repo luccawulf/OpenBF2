@@ -470,6 +470,9 @@ public:
             return D3DERR_DEVICELOST;
         const HWND window = pp.hDeviceWindow;
         pp = p; pp.hDeviceWindow = window; pp.BackBufferCount = 1;
+#if defined(BF2_IOS_CLIENT)
+        bf2metal::setPresentRate(native, pp.Windowed ? 0u : pp.FullScreen_RefreshRateInHz); // [CHOSEN, not recovered] iOS frame cap
+#endif
         focusLost = false;
         focusLosses = dice::hfe::host::ClientHost::instance().deactivationCount();
         describe();
@@ -521,6 +524,9 @@ HRESULT Direct3D::CreateDevice(UINT a,D3DDEVTYPE type,HWND focus,DWORD flags,
         p.PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE,p.EnableAutoDepthStencil != 0,
         p.MultiSampleType > 1 ? unsigned(p.MultiSampleType) : 1u);
     if (!frame) return D3DERR_NOTAVAILABLE;
+#if defined(BF2_IOS_CLIENT)
+    bf2metal::setPresentRate(frame, p.Windowed ? 0u : p.FullScreen_RefreshRateInHz); // [CHOSEN, not recovered] iOS frame cap
+#endif
     p.BackBufferCount = 1;
     Device* device = new (std::nothrow) Device(this,frame,p,focus,flags);
     if (!device) { bf2metal::destroyFrame(frame); return E_OUTOFMEMORY; }

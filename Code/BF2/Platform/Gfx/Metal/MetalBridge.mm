@@ -105,6 +105,7 @@ struct Frame {
     struct DrawCaches* draws = nullptr; // G4 open render pass and pipeline caches (DrawBridge.inc)
     struct Prebuild* prebuild = nullptr; // shader libraries and pipelines built ahead of draws (ShaderPrebuild.inc)
     unsigned long presents = 0;          // frames presented so far
+    double minimumPresentSeconds = 0;    // iOS: 1 / the chosen refresh rate (setPresentRate)
     // DONOTWAIT presents (renderer.presentAsync, level loads): shown, and answered busy.
     unsigned long presentsNoWait = 0, presentsBusy = 0;
     // The last DONOTWAIT frame has reached the display (its drawable's presented handler ran), and
@@ -465,6 +466,17 @@ bool reset(Frame* f, unsigned width, unsigned height, bool vsync, bool depth, un
         return true;
     }
 }
+void setPresentRate(Frame* f, unsigned refreshHz)
+{
+    mainThread("IDirect3DDevice9::Reset");
+#if TARGET_OS_IPHONE
+    f->minimumPresentSeconds = refreshHz > 0 ? 1.0 / refreshHz : 0.0;
+    std::fprintf(stderr, "[iOS] frames presented at up to %u Hz (screen maximum %ld Hz)\n", refreshHz,
+                 (long)UIScreen.mainScreen.maximumFramesPerSecond);
+#else
+    (void)f; (void)refreshHz;
+#endif
+}
 Frame* createFrame(Adapter* a, void* view, unsigned width, unsigned height, bool vsync, bool depth, unsigned samples)
 {
     mainThread("IDirect3D9::CreateDevice");
@@ -725,7 +737,12 @@ PresentResult present(Frame* f,void* window,bool doNotWait)
             f->noWaitOnScreen=onScreen; f->noWaitPresentedAt=std::chrono::steady_clock::now();
             [drawable addPresentedHandler:^(id<MTLDrawable>) { onScreen->store(true); }];
         } else f->noWaitOnScreen->store(true);
+#if TARGET_OS_IPHONE
+        if(f->minimumPresentSeconds > 0) [f->commands presentDrawable:drawable afterMinimumDuration:f->minimumPresentSeconds];
+        else [f->commands presentDrawable:drawable];
+#else
         [f->commands presentDrawable:drawable];
+#endif
         if(doNotWait) {
             commitTracked(f,f->commands); f->presentation=f->commands; f->commands=nil;
             // [CHOSEN, not recovered] https://github.com/kr4uzi/OpenBF2/issues/41

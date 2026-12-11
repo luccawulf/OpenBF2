@@ -20,5 +20,10 @@ void destroyMetalView(void* view);
 void setPadPointer(void* view, bool visible, float x, float y);
 // The screen's size in points and in pixels (the iPad Pro 10.5: 1112 x 834 and 2224 x 1668).
 void screenSizes(int& pointsWide, int& pointsHigh, int& pixelsWide, int& pixelsHigh);
+// Turns off the suggestion bar, autocorrection and predictions of SDL's hidden text field, which
+// stays active so a keyboard can type (iPadOS otherwise shows its suggestion bar at the bottom).
+void quietTextInput(SDL_Window* window);
+// The screen's highest refresh rate (120 on ProMotion screens, else 60).
+int screenMaxRefresh();
 
 } // namespace openbf2ios

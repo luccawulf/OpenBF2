@@ -41,9 +41,17 @@ onto your device yourself.
     fire, **A** jump, **B** crouch, **X** reload, **Y** enter/exit, **LB** commo rose (Q), **RB**
     toggle weapon (F), left stick click sprint, right stick click prone, D-pad up/down previous/
     next weapon, D-pad left/right seat 1/2 (F1/F2), **View** scoreboard, **Menu** Esc.
-  - Menus, spawn and map screens: left stick moves a pointer, **A** clicks, **B** right-clicks,
-    right stick scrolls, D-pad arrow keys, **Menu** Esc.
+  - Menus, spawn and map screens: left stick moves a pointer, **A** clicks (twice quickly:
+    double-click, e.g. to add a map in Create Game), **B** right-clicks, right stick scrolls,
+    D-pad arrow keys, **Menu** Esc.
   - `pad.lookSpeed`, `pad.pointerSpeed` and `pad.invertLook` in `OpenBF2-options.txt` tune it.
+
+## Resolution and refresh rate
+
+The video options list 800×600, 1024×768, the screen's size in points (an iPad Pro 10.5:
+1112×834, the default for a new profile) and its full pixels (2224×1668), each at 60 Hz and at
+the screen's highest rate (120 Hz on ProMotion screens). The chosen rate is the frame cap: frames
+are presented at most that often (`MetalBridge.mm`, `setPresentRate`).
 
 ## Start-up options and the log
 
@@ -64,9 +72,11 @@ save room; the booster archives can't, because `ClientArchives.con` mounts them.
 GitHub Actions builds the IPA on a Mac runner (`.github/workflows/ios.yml`, which runs
 `ios/build.sh`). Install it with Feather or another sideloading app.
 
-## Status: 0.2.1
+## Status: 0.3.0
 
 The main menu, the mouse and keyboard and loading a level work (0.1.1). 0.2.0 adds sound
-(OpenAL Soft's default output) and the controller; 0.2.1 the AI library (bots) and sound fixes.
+(OpenAL Soft's default output) and the controller; 0.2.1 the AI library (bots) and sound fixes; with 0.2.2 single player plays with bots, sound,
+music and the controller. 0.3.0: 120 Hz modes, double-clicks on the controller, no suggestion
+bar while typing is on, new profiles at the screen's size in points.
 Not yet in it: movies,
 online play, touch controls, the mod switch (iOS apps cannot restart themselves).

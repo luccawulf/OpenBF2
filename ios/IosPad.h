@@ -11,7 +11,8 @@
 // (Left Shift), right stick click prone (Z), D-pad up/down previous/next weapon (wheel),
 // D-pad left/right seat 1/2 (F1/F2), View scoreboard (Tab), Menu Esc.
 // Pointer screens (menus, spawn, map): left stick moves a pointer, right stick scrolls, A clicks,
-// B right-clicks, D-pad arrow keys, Menu Esc, View Tab.
+// B right-clicks (pressing A or B twice quickly is a double-click, as in the Create Game map
+// list), D-pad arrow keys, Menu Esc, View Tab.
 #pragma once
 
 struct SDL_Gamepad;
@@ -22,7 +23,8 @@ class PadSink
 {
 public:
     virtual void padKey(unsigned char dik, bool down) = 0;
-    virtual void padButton(int button, bool down, float x, float y) = 0;
+    // clicks: 1, or 2 for the second press of a double-click (as a mouse reports it).
+    virtual void padButton(int button, bool down, float x, float y, int clicks) = 0;
     virtual void padMotion(float dx, float dy, float x, float y) = 0;
     virtual void padWheel(int delta) = 0;
 protected:
@@ -63,6 +65,9 @@ private:
     float m_x = 0, m_y = 0, m_lookRemX = 0, m_lookRemY = 0, m_scroll = 0;
     int m_width = 0, m_height = 0;
     unsigned long long m_lastNs = 0;
+    unsigned long long m_lastClickNs[ButtonSlots] = {};
+    float m_lastClickX[ButtonSlots] = {}, m_lastClickY[ButtonSlots] = {};
+    int m_clicks[ButtonSlots] = {1, 1};
     unsigned m_dpadPrevious = 0;
     int m_logged = 0;
 };

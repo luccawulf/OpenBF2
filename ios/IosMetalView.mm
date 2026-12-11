@@ -127,4 +127,46 @@ void screenSizes(int& pointsWide, int& pointsHigh, int& pixelsWide, int& pixelsH
     }
 }
 
+namespace {
+void quietTextFields(UIView* view, int& count)
+{
+    if ([view isKindOfClass:[UITextField class]]) {
+        UITextField* field = (UITextField*)view;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+        field.spellCheckingType = UITextSpellCheckingTypeNo;
+        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        field.smartQuotesType = UITextSmartQuotesTypeNo;
+        field.smartDashesType = UITextSmartDashesTypeNo;
+        field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
+        if (@available(iOS 17.0, *)) field.inlinePredictionType = UITextInlinePredictionTypeNo;
+        field.inputAssistantItem.leadingBarButtonGroups = @[];
+        field.inputAssistantItem.trailingBarButtonGroups = @[];
+        if (field.isFirstResponder) [field reloadInputViews];
+        ++count;
+    }
+    for (UIView* child in view.subviews) quietTextFields(child, count);
+}
+} // namespace
+
+void quietTextInput(SDL_Window* window)
+{
+    @autoreleasepool {
+        UIWindow* uiwindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+            SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
+        if (!uiwindow) return;
+        int count = 0;
+        quietTextFields(uiwindow, count);
+        std::printf("[iOS] typing on, suggestion bar off (%d text field%s)\n", count, count == 1 ? "" : "s");
+        std::fflush(stdout);
+    }
+}
+
+int screenMaxRefresh()
+{
+    @autoreleasepool {
+        const NSInteger hz = UIScreen.mainScreen.maximumFramesPerSecond;
+        return hz >= 30 ? static_cast<int>(hz) : 60;
+    }
+}
+
 } // namespace openbf2ios
