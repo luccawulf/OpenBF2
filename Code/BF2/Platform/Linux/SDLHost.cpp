@@ -16,6 +16,7 @@
 #include "IosMetalView.h"
 #include "IosPad.h"
 #include <pthread.h>
+extern "C" bool openbf2iosMenuTextFocused(); // gameswf_text.cpp: a menu text box has the focus
 #endif
 #include <algorithm>
 #include <cmath>
@@ -161,6 +162,9 @@ struct Pad
     SDL_Gamepad* handle;
 };
 std::vector<Pad> pads;
+#if defined(BF2_IOS_CLIENT)
+bool s_gameTyping = false;   // the console, the chat or a squad name takes text (Game/Main/BF2.cpp)
+#endif
 void updatePads()
 {
     int count = 0;
@@ -188,6 +192,7 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
     SDL_Window* window = nullptr;
 #if defined(BF2_IOS_CLIENT)
     openbf2ios::PadMapper pad;      // the controller as keyboard and mouse (ios/IosPad.h)
+    int textMode = -1;              // typing: 0 off, 1 keys only (keyboard), 2 with suggestions
     void* metalView = nullptr;      // the renderer's UIView (ios/IosMetalView.mm)
     bool periodIsEsc = false;       // Command-period went down as Esc
     int loggedKeys = 0;
@@ -518,6 +523,32 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
         const HostMouseWheelEvent translated{delta, captured(), ClientHost::tickCountMs()};
         dispatch([&](IHostEventListener& listener) { listener.onMouseWheel(translated); });
     }
+    // Typing with autocorrect and iPadOS's suggestion bar only while the game takes text; with a
+    // keyboard attached it otherwise stays on without them (so its keys arrive), and without one
+    // it is off (no on-screen keyboard).
+    void updateTyping()
+    {
+        if (!window) return;
+        const bool wanted = s_gameTyping || (openbf2iosMenuTextFocused() && !captured());
+        const int mode = wanted ? 2 : SDL_HasKeyboard() ? 1 : 0;
+        if (mode == textMode) return;
+        textMode = mode;
+        SDL_StopTextInput(window);
+        if (mode > 0) {
+            const SDL_PropertiesID props = SDL_CreateProperties();
+            SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, mode == 2);
+            SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, SDL_CAPITALIZE_NONE);
+            SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER, SDL_TEXTINPUT_TYPE_TEXT);
+            if (!SDL_StartTextInputWithProperties(window, props)) report("start text input");
+            SDL_DestroyProperties(props);
+            openbf2ios::setTextAssist(window, mode == 2);
+        }
+        static int logged = 0;
+        if (logged++ < 30) {
+            std::fprintf(stderr, "[iOS] typing %s\n", mode == 2 ? "on, with suggestions" : mode == 1 ? "for keys only" : "off");
+            std::fflush(stderr);
+        }
+    }
     void padFrame()
     {
         updatePads();
@@ -578,14 +609,9 @@ bool ClientHost::createWindow(const HostWindowDesc& desc)
     if (!desc.fullscreen) SDL_SetWindowPosition(m_impl->window, desc.x, desc.y);
 #endif
 #if defined(BF2_IOS_CLIENT)
-    // Typing stays on for a keyboard, without autocorrection or iPadOS's suggestion bar.
-    const SDL_PropertiesID textProps = SDL_CreateProperties();
-    SDL_SetBooleanProperty(textProps, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
-    SDL_SetNumberProperty(textProps, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, SDL_CAPITALIZE_NONE);
-    SDL_SetNumberProperty(textProps, SDL_PROP_TEXTINPUT_TYPE_NUMBER, SDL_TEXTINPUT_TYPE_TEXT);
-    const bool textStarted = SDL_StartTextInputWithProperties(m_impl->window, textProps);
-    SDL_DestroyProperties(textProps);
-    if (textStarted) openbf2ios::quietTextInput(m_impl->window);
+    m_impl->textMode = -1;
+    m_impl->updateTyping();   // and again at every pump: typing follows the game's text focus
+    const bool textStarted = true;
 #else
     const bool textStarted = SDL_StartTextInput(m_impl->window);
 #endif
@@ -665,7 +691,7 @@ bool ClientHost::pumpEvents()
     while (SDL_PollEvent(&event)) m_impl->event(event);
     m_impl->flushMotion();
 #if defined(BF2_IOS_CLIENT)
-    if (m_impl->window && !m_impl->scripted) m_impl->padFrame();
+    if (m_impl->window && !m_impl->scripted) { m_impl->padFrame(); m_impl->updateTyping(); }
 #endif
     if (m_impl->scripted) inputscript::inputScript().tick(*m_impl);
     m_impl->updateCursor();
@@ -866,6 +892,13 @@ HostDisplayModeInfo ClientHost::desktopMode() const
     if (!mode) { report("desktop mode"); return {}; }
     return {mode->w, mode->h, static_cast<int>(std::lround(mode->refresh_rate)), 32};
 }
+#if defined(BF2_IOS_CLIENT)
+} } }
+// [CHOSEN, not recovered] iOS port: Game/Main/BF2.cpp reports the console's, chat's and squad
+// name's text entry every frame.
+void openbf2iosSetGameTyping(bool typing) { dice::hfe::host::s_gameTyping = typing; }
+namespace dice { namespace hfe { namespace host {
+#endif
 void ClientHost::preventDisplaySleep(bool prevent)
 {
     if (m_impl->initialized && !(prevent ? SDL_DisableScreenSaver() : SDL_EnableScreenSaver())) report("screensaver");

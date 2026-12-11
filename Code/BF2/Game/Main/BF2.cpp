@@ -1,5 +1,9 @@
 // Application entry points and engine-facade lifecycle. [INFERRED] source placement.
 
+#if defined(BF2_IOS_CLIENT) && !DEDICATED
+#include "../../Menu/BF2HudManager.h"      // [CHOSEN] iOS typing: isChatActive and the squad names
+void openbf2iosSetGameTyping(bool typing); // Platform/Linux/SDLHost.cpp
+#endif
 #if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #include "../../Platform/macOS/NativeFullscreen.h"
@@ -262,6 +266,17 @@ void BF2::handleInGameWinMessages()
         exit(0);                                    // no engine shutdown, as on Win32
     }
 
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port (ios/README.md): typing, with autocorrect and iPadOS's
+    // suggestion bar, only while the console, the chat or a squad name takes text (the menus' text
+    // boxes are reported by SwiffPlayer).
+    {
+        bool typing = menuLogic && menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive();
+        if (!typing && hudManager)
+            typing = hudManager->isChatActive() || hudManager->isSquadRenameActive() || hudManager->isSquadCreateActive();
+        openbf2iosSetGameTyping(typing);
+    }
+#endif
 #if defined(__APPLE__)
     // [CHOSEN, not recovered] Completed effects must feed Metal prebuild even when focus loss
     // skips menu/world rendering and Present. No drawable or focused window is needed here.

@@ -592,6 +592,11 @@ namespace gameswf
 	// fallback the shipped keeps (sub_10086C00) for a field whose font has no renderer name.
 	struct edit_text_character;
 	static edit_text_character*		s_focused_field = NULL;		// dword_100F8EE0
+#if defined(BF2_IOS_CLIENT)
+	// [CHOSEN, not recovered] OpenBF2 iOS port (ios/README.md): whether a menu text box has the
+	// focus, so the host turns on typing with autocorrect and the suggestion bar only then.
+	extern "C" bool openbf2iosMenuTextFocused() { return s_focused_field != NULL; }
+#endif
 	// SwiffPlayer.dll 0x100D6C80 -> 0x10072300 destroys this borrowed-pointer array.
 	static array<edit_text_character*>	s_tab_table;			// dword_100F8CB4 / dword_100F8CB8
 

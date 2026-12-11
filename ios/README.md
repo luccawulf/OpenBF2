@@ -46,6 +46,14 @@ onto your device yourself.
     D-pad arrow keys, **Menu** Esc.
   - `pad.lookSpeed`, `pad.pointerSpeed` and `pad.invertLook` in `OpenBF2-options.txt` tune it.
 
+## Typing
+
+Typing, with autocorrect and iPadOS's suggestion bar, comes on only while the game takes text: a
+menu text box has the focus (reported by gameswf's edit text), or the console, the chat or a
+squad name is open (`Game/Main/BF2.cpp`). Otherwise, with a keyboard attached, typing stays on
+without suggestions so the keys arrive; without a keyboard it is off, so no on-screen keyboard
+comes up.
+
 ## Resolution and refresh rate
 
 The video options list 800×600, 1024×768, the screen's size in points (an iPad Pro 10.5:
@@ -76,7 +84,7 @@ GitHub Actions builds the IPA on a Mac runner (`.github/workflows/ios.yml`, whic
 
 The main menu, the mouse and keyboard and loading a level work (0.1.1). 0.2.0 adds sound
 (OpenAL Soft's default output) and the controller; 0.2.1 the AI library (bots) and sound fixes; with 0.2.2 single player plays with bots, sound,
-music and the controller. 0.3.0: 120 Hz modes, double-clicks on the controller, no suggestion
-bar while typing is on, new profiles at the screen's size in points.
+music and the controller. 0.3.0: 120 Hz modes, double-clicks on the controller, suggestions only while
+typing, new profiles at the screen's size in points.
 Not yet in it: movies,
 online play, touch controls, the mod switch (iOS apps cannot restart themselves).

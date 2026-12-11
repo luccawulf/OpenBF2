@@ -128,36 +128,35 @@ void screenSizes(int& pointsWide, int& pointsHigh, int& pixelsWide, int& pixelsH
 }
 
 namespace {
-void quietTextFields(UIView* view, int& count)
+// The bar's own buttons, kept the first time they are removed, to give back.
+NSArray* s_leadingGroups = nil;
+NSArray* s_trailingGroups = nil;
+
+void assistTextFields(UIView* view, bool on)
 {
     if ([view isKindOfClass:[UITextField class]]) {
         UITextField* field = (UITextField*)view;
-        field.autocorrectionType = UITextAutocorrectionTypeNo;
-        field.spellCheckingType = UITextSpellCheckingTypeNo;
-        field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        UITextInputAssistantItem* item = field.inputAssistantItem;
+        if (!s_leadingGroups) { s_leadingGroups = item.leadingBarButtonGroups ?: @[]; s_trailingGroups = item.trailingBarButtonGroups ?: @[]; }
+        field.autocorrectionType = on ? UITextAutocorrectionTypeYes : UITextAutocorrectionTypeNo;
+        field.spellCheckingType = on ? UITextSpellCheckingTypeYes : UITextSpellCheckingTypeNo;
         field.smartQuotesType = UITextSmartQuotesTypeNo;
         field.smartDashesType = UITextSmartDashesTypeNo;
-        field.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
-        if (@available(iOS 17.0, *)) field.inlinePredictionType = UITextInlinePredictionTypeNo;
-        field.inputAssistantItem.leadingBarButtonGroups = @[];
-        field.inputAssistantItem.trailingBarButtonGroups = @[];
+        if (@available(iOS 17.0, *)) field.inlinePredictionType = on ? UITextInlinePredictionTypeDefault : UITextInlinePredictionTypeNo;
+        item.leadingBarButtonGroups = on ? s_leadingGroups : @[];
+        item.trailingBarButtonGroups = on ? s_trailingGroups : @[];
         if (field.isFirstResponder) [field reloadInputViews];
-        ++count;
     }
-    for (UIView* child in view.subviews) quietTextFields(child, count);
+    for (UIView* child in view.subviews) assistTextFields(child, on);
 }
 } // namespace
 
-void quietTextInput(SDL_Window* window)
+void setTextAssist(SDL_Window* window, bool on)
 {
     @autoreleasepool {
         UIWindow* uiwindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
             SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
-        if (!uiwindow) return;
-        int count = 0;
-        quietTextFields(uiwindow, count);
-        std::printf("[iOS] typing on, suggestion bar off (%d text field%s)\n", count, count == 1 ? "" : "s");
-        std::fflush(stdout);
+        if (uiwindow) assistTextFields(uiwindow, on);
     }
 }
 
