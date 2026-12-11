@@ -160,7 +160,14 @@ int OpenALProvider::open(const std::string& name)
     }
     // A system OpenAL is only accepted when the "allow-any-system-openal" property says so or it
     // exposes EAX 5.0 (i.e. it is Creative's own).
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port: OpenAL Soft is the only OpenAL an iOS app has, so it is
+    // accepted as the system OpenAL. Refusing it closed the device and reopened it for the
+    // software rows, and on the iPad that reopened output stayed silent (0.2.0 device test).
+    if (false)
+#else
     if ((getOpenALFlags() & 1) && g_soundProperties->get(SoundProperties::AllowAnySystemOpenAL) < 0.5f && !detectEax5())
+#endif
     {
         g_soundTrace->warning(sndFormat("OpenAL error: Could not use system OpenAL, since it does not support EAX5.0"), kFile, 144);
         close();

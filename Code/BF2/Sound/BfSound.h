@@ -4,6 +4,9 @@
 #define SOUND_BFSOUND_H
 
 #include <string>
+#if defined(BF2_IOS_CLIENT)
+#include <cstdio>
+#endif
 #include "NullSound.h"
 #include <list>
 #include "../Core/ConsoleObjectMacro.h"    // ConsoleObjectList - bfSoundConsoleObjects() below, both images
@@ -251,8 +254,15 @@ public:
     virtual int   read(void* handle, void* buffer, int bytes);
 
     // Trace callbacks intentionally do nothing.
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port (ios/README.md): the sound engine's errors and warnings go to
+    // the log, the only place a device test can show them.
+    virtual void  error(const char* message, const char*, int) { std::fprintf(stderr, "SND-ERR: %s\n", message ? message : ""); }
+    virtual void  warning(const char* message, const char*, int) { std::fprintf(stderr, "SND-WRN: %s\n", message ? message : ""); }
+#else
     virtual void  error(const char*, const char*, int) {}
     virtual void  warning(const char*, const char*, int) {}
+#endif
     virtual void  info(const char*, const char*, int) {}
     virtual void  assertFailed(const char*, const char*, int) {}
     virtual void  debug(const char*, const char*, int) {}

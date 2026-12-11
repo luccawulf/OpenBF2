@@ -1,7 +1,7 @@
 # [CHOSEN, not recovered] The iOS/iPadOS app, OpenBF2 (ios/README.md): the bf2_client executable
 # as OpenBF2.app. Included from CMakeLists.txt's client section when BF2_BUILD_IOS.
-set(OPENBF2_VERSION "0.2.0" CACHE STRING "OpenBF2's version (CFBundleShortVersionString)")
-set(OPENBF2_BUILD "3" CACHE STRING "OpenBF2's build number (CFBundleVersion)")
+set(OPENBF2_VERSION "0.2.1" CACHE STRING "OpenBF2's version (CFBundleShortVersionString)")
+set(OPENBF2_BUILD "4" CACHE STRING "OpenBF2's build number (CFBundleVersion)")
 set(OPENBF2_IOS "${CMAKE_CURRENT_SOURCE_DIR}/ios")
 
 target_sources(bf2_client PRIVATE

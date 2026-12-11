@@ -68,13 +68,40 @@ cmake -S . -B build/ios "${IOS_FLAGS[@]}" \
 	-DOPENBF2_VERSION="$VERSION" -DOPENBF2_BUILD="$BUILD" > build/ios-configure.log 2>&1 \
 	|| { tail -80 build/ios-configure.log; exit 1; }
 grep -E 'iOS|dice_py|SDL3|error|Error' build/ios-configure.log | head -20 || true
-ninja -C build/ios -k 0 bf2_client
+ninja -C build/ios -k 0 bf2_client bf2_aidll
 
 APP="$(find build/ios -maxdepth 3 -name 'OpenBF2.app' -type d | head -1)"
 test -n "$APP" && test -x "$APP/OpenBF2"
 plutil -lint "$APP/Info.plist"
 otool -L "$APP/OpenBF2"
 lipo "$APP/OpenBF2" -verify_arch arm64
+
+# BF2's AI (bots) inside the app, as a framework: the engine loads it by path
+# (Code/BF2/Core/PluginDll.cpp, iOS arm) from Frameworks/aidll.framework/aidll.
+AIDLL="$(find build/ios -name 'libaidll.dylib' -type f | head -1)"
+test -n "$AIDLL"
+mkdir -p "$APP/Frameworks/aidll.framework"
+cp "$AIDLL" "$APP/Frameworks/aidll.framework/aidll"
+install_name_tool -id @rpath/aidll.framework/aidll "$APP/Frameworks/aidll.framework/aidll"
+cat > "$APP/Frameworks/aidll.framework/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleExecutable</key><string>aidll</string>
+<key>CFBundleIdentifier</key><string>org.openbf42.bf2.aidll</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleName</key><string>aidll</string>
+<key>CFBundlePackageType</key><string>FMWK</string>
+<key>CFBundleShortVersionString</key><string>$VERSION</string>
+<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+<key>CFBundleVersion</key><string>$BUILD</string>
+<key>MinimumOSVersion</key><string>$DEPLOY</string>
+</dict></plist>
+PLIST
+lipo "$APP/Frameworks/aidll.framework/aidll" -verify_arch arm64
+otool -L "$APP/Frameworks/aidll.framework/aidll" | head -8
+codesign --force --sign - --timestamp=none "$APP/Frameworks/aidll.framework"
 
 # Python 2.3.4's standard library inside the app, for a game folder without pylib-2.3.4.zip:
 # built from the vendored CPython sources (the same files as the game's zip, which is Lib/ without

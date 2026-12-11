@@ -48,6 +48,8 @@ const char* const kDefaultOptions =
     "pad.lookSpeed 1\n"
     "pad.pointerSpeed 1\n"
     "pad.invertLook 0\n"
+    "# Diagnostics (remove the # to use one): every sound the game starts, in the log.\n"
+    "# env BF2_SOUND_TRACE 1\n"
     "# More examples (remove the # to use one):\n"
     "# +playerName <your profile>\n";
 
@@ -141,6 +143,11 @@ bool prepareLaunch(int& argc, char**& argv)
     mkdir(g_documents.c_str(), 0755);
     openLog();
 
+    // OpenAL Soft's own errors and warnings, for the sound tests (Documents/openal-log.txt).
+    const std::string openalLog = g_documents + "/openal-log.txt";
+    setenv("ALSOFT_LOGLEVEL", "2", 0);
+    setenv("ALSOFT_LOGFILE", openalLog.c_str(), 0);
+
     const std::string optionsPath = g_documents + "/" + kOptionsFile;
     bool wroteDefaults = false;
     if (!isFile(optionsPath)) {
@@ -162,6 +169,16 @@ bool prepareLaunch(int& argc, char**& argv)
     while (std::getline(lines, line)) {
         const std::size_t first = line.find_first_not_of(" \t\r");
         if (first == std::string::npos || line[first] == '#') continue;
+        if (line.compare(first, 4, "env ") == 0) {
+            // A diagnostic switch for the engine, set before it starts: env NAME VALUE.
+            std::vector<std::string> words;
+            splitLine(line, words);
+            if (words.size() >= 3) {
+                setenv(words[1].c_str(), words[2].c_str(), 1);
+                std::printf("environment: %s=%s\n", words[1].c_str(), words[2].c_str());
+            }
+            continue;
+        }
         if (line.compare(first, 4, "pad.") == 0) {
             // The controller's settings (ios/IosPad.h), not game arguments.
             std::vector<std::string> words;

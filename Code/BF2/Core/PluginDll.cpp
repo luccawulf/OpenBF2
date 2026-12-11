@@ -40,6 +40,14 @@ void* LoadLibrary(const char* name)
 #else
     file.append(".so");
 #endif
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port (ios/README.md): an iOS app loads only libraries inside it;
+    // ios/build.sh packs each one as a framework (libaidll.dylib -> Frameworks/aidll.framework/aidll).
+    const std::string inApp = "@executable_path/Frameworks/" + std::string(name, dot) + ".framework/" +
+                              std::string(name, dot);
+    if (void* handle = ::dlopen(inApp.c_str(), RTLD_LAZY))
+        return handle;
+#endif
     return ::dlopen(file.c_str(), RTLD_LAZY);
 }
 

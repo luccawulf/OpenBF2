@@ -20,7 +20,10 @@ onto your device yourself.
   RGBA8 at upload (`BcDecode.cpp`). `BF2_IOS_DECODE_BC=1` forces that on other devices.
 - **Shaders:** compiled on the device while a level loads, as on the Mac: vkd3d-shader and
   MojoShader built for iOS by `build-nativefx.sh`, then Metal.
-- **Sound:** OpenAL Soft, built for iOS and linked in (`IosOpenAL.cpp`).
+- **Sound:** OpenAL Soft, built for iOS and linked in (`IosOpenAL.cpp`); it counts as BF2's
+  "System OpenAL" provider. Its own errors go to `Documents/openal-log.txt`.
+- **Bots:** BF2's AI library is built for iOS and packed as `Frameworks/aidll.framework`, which
+  the engine's library loader opens on iOS.
 - **Game scripts:** the vendored Python 2.3.4, linked in. Its standard library comes from your
   game folder's `pylib-2.3.4.zip`, or, without one, from the app's own copy: `ios/build.sh` zips
   it from the CPython 2.3.4 sources in the repo (the same files as the game's zip) and ships
@@ -61,8 +64,9 @@ save room; the booster archives can't, because `ClientArchives.con` mounts them.
 GitHub Actions builds the IPA on a Mac runner (`.github/workflows/ios.yml`, which runs
 `ios/build.sh`). Install it with Feather or another sideloading app.
 
-## Status: 0.2.0
+## Status: 0.2.1
 
 The main menu, the mouse and keyboard and loading a level work (0.1.1). 0.2.0 adds sound
-(OpenAL Soft's default output) and the controller. Not yet in it: bots (the AI library), movies,
+(OpenAL Soft's default output) and the controller; 0.2.1 the AI library (bots) and sound fixes.
+Not yet in it: movies,
 online play, touch controls, the mod switch (iOS apps cannot restart themselves).
