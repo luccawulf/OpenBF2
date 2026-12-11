@@ -64,6 +64,45 @@ void* createMetalView(SDL_Window* window, int width, int height)
     }
 }
 
+void setPadPointer(void* handle, bool visible, float x, float y)
+{
+    if (!handle) return;
+    static CAShapeLayer* pointer = nil;
+    static bool shown = false;
+    if (!visible && !shown) return;
+    @autoreleasepool {
+        UIView* view = (__bridge UIView*)handle;
+        if (!pointer) {
+            // An arrow pointer, white with a dark outline, its tip at the layer's origin.
+            UIBezierPath* arrow = [UIBezierPath bezierPath];
+            [arrow moveToPoint:CGPointMake(0, 0)];
+            [arrow addLineToPoint:CGPointMake(0, 19)];
+            [arrow addLineToPoint:CGPointMake(4.5, 14.5)];
+            [arrow addLineToPoint:CGPointMake(8, 22)];
+            [arrow addLineToPoint:CGPointMake(11, 20.5)];
+            [arrow addLineToPoint:CGPointMake(7.5, 13.5)];
+            [arrow addLineToPoint:CGPointMake(13.5, 13.5)];
+            [arrow closePath];
+            pointer = [CAShapeLayer layer];
+            pointer.path = arrow.CGPath;
+            pointer.fillColor = UIColor.whiteColor.CGColor;
+            pointer.strokeColor = [UIColor colorWithWhite:0.1 alpha:1.0].CGColor;
+            pointer.lineWidth = 1.5;
+            pointer.anchorPoint = CGPointZero;
+            pointer.bounds = CGRectMake(0, 0, 14, 22);
+            pointer.zPosition = 1000;
+            pointer.contentsScale = UIScreen.mainScreen.nativeScale;
+        }
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        if (pointer.superlayer != view.layer) [view.layer addSublayer:pointer];
+        pointer.hidden = !visible;
+        pointer.position = CGPointMake(x * view.bounds.size.width, y * view.bounds.size.height);
+        [CATransaction commit];
+        shown = visible;
+    }
+}
+
 void destroyMetalView(void* handle)
 {
     if (!handle) return;

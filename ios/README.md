@@ -29,6 +29,19 @@ onto your device yourself.
   case-sensitive, so the Linux client's case-insensitive file lookup is on. Profiles and the
   shader cache live in the app's `Library/Application Support/OpenBF2`.
 
+## Controls
+
+- **Keyboard and mouse:** as on the PC. Without an Esc key, **Command-period** is Esc.
+- **Controller** (`IosPad.cpp`): the first controller works as BF2's keyboard and mouse, so it
+  follows your key bindings and works in every vehicle.
+  - In battle: left stick moves (W/A/S/D), right stick looks, **RT** fires, **LT** zooms / alt
+    fire, **A** jump, **B** crouch, **X** reload, **Y** enter/exit, **LB** commo rose (Q), **RB**
+    toggle weapon (F), left stick click sprint, right stick click prone, D-pad up/down previous/
+    next weapon, D-pad left/right seat 1/2 (F1/F2), **View** scoreboard, **Menu** Esc.
+  - Menus, spawn and map screens: left stick moves a pointer, **A** clicks, **B** right-clicks,
+    right stick scrolls, D-pad arrow keys, **Menu** Esc.
+  - `pad.lookSpeed`, `pad.pointerSpeed` and `pad.invertLook` in `OpenBF2-options.txt` tune it.
+
 ## Start-up options and the log
 
 An iOS app gets no command line. The game's arguments come from `Documents/OpenBF2-options.txt`
@@ -48,7 +61,8 @@ save room; the booster archives can't, because `ClientArchives.con` mounts them.
 GitHub Actions builds the IPA on a Mac runner (`.github/workflows/ios.yml`, which runs
 `ios/build.sh`). Install it with Feather or another sideloading app.
 
-## Status: phase 0 (0.1.0)
+## Status: 0.2.0
 
-Aim: the app opens and shows Battlefield 2's main menu. Not yet in it: bots (the AI library),
-movies, online play, touch controls, the mod switch (iOS apps cannot restart themselves).
+The main menu, the mouse and keyboard and loading a level work (0.1.1). 0.2.0 adds sound
+(OpenAL Soft's default output) and the controller. Not yet in it: bots (the AI library), movies,
+online play, touch controls, the mod switch (iOS apps cannot restart themselves).

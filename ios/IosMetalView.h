@@ -15,6 +15,9 @@ namespace openbf2ios {
 // owned until destroyMetalView.
 void* createMetalView(SDL_Window* window, int width, int height);
 void destroyMetalView(void* view);
+// The controller's pointer on pointer screens (ios/IosPad.h): shown at x, y (0..1 of the view)
+// over the game's picture, or hidden.
+void setPadPointer(void* view, bool visible, float x, float y);
 // The screen's size in points and in pixels (the iPad Pro 10.5: 1112 x 834 and 2224 x 1668).
 void screenSizes(int& pointsWide, int& pointsHigh, int& pixelsWide, int& pixelsHigh);
 

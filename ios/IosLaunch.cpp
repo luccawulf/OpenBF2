@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] iOS port: see IosLaunch.h.
 #include "IosLaunch.h"
+#include "IosPad.h"
 
 #include <SDL3/SDL.h>
 
@@ -42,6 +43,11 @@ const char* const kDefaultOptions =
     "+fullscreen 1\n"
     "# Skips the intro movies (the Movies folder can stay off the device).\n"
     "+restart 1\n"
+    "# The controller (ios/README.md): look and pointer speed, 1 = normal; invertLook 1 turns\n"
+    "# looking up and down around.\n"
+    "pad.lookSpeed 1\n"
+    "pad.pointerSpeed 1\n"
+    "pad.invertLook 0\n"
     "# More examples (remove the # to use one):\n"
     "# +playerName <your profile>\n";
 
@@ -156,6 +162,19 @@ bool prepareLaunch(int& argc, char**& argv)
     while (std::getline(lines, line)) {
         const std::size_t first = line.find_first_not_of(" \t\r");
         if (first == std::string::npos || line[first] == '#') continue;
+        if (line.compare(first, 4, "pad.") == 0) {
+            // The controller's settings (ios/IosPad.h), not game arguments.
+            std::vector<std::string> words;
+            splitLine(line, words);
+            if (words.size() >= 2) {
+                const float value = std::strtof(words[1].c_str(), nullptr);
+                PadSettings& pad = padSettings();
+                if (words[0] == "pad.lookSpeed" && value > 0) pad.lookSpeed = value;
+                else if (words[0] == "pad.pointerSpeed" && value > 0) pad.pointerSpeed = value;
+                else if (words[0] == "pad.invertLook") pad.invertLook = value != 0;
+            }
+            continue;
+        }
         splitLine(line, g_arguments);
     }
     printLaunchInfo(optionsPath, wroteDefaults);

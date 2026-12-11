@@ -14,6 +14,7 @@
 #include <SDL3/SDL.h>
 #if defined(BF2_IOS_CLIENT)
 #include "IosMetalView.h"
+#include "IosPad.h"
 #include <pthread.h>
 #endif
 #include <algorithm>
@@ -180,9 +181,13 @@ void updatePads()
 }
 
 struct ClientHost::Impl : inputscript::IInputScriptSink
+#if defined(BF2_IOS_CLIENT)
+    , openbf2ios::PadSink
+#endif
 {
     SDL_Window* window = nullptr;
 #if defined(BF2_IOS_CLIENT)
+    openbf2ios::PadMapper pad;      // the controller as keyboard and mouse (ios/IosPad.h)
     void* metalView = nullptr;      // the renderer's UIView (ios/IosMetalView.mm)
     bool periodIsEsc = false;       // Command-period went down as Esc
     int loggedKeys = 0;
@@ -276,6 +281,9 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
         HostMouseMoveEvent translated{motion.xrel, motion.yrel, motion.x, motion.y, false, captured(),
                                       static_cast<unsigned>(motion.timestamp / 1000000)};
         position(translated.x, translated.y);
+#if defined(BF2_IOS_CLIENT)
+        pad.mouseUsed(translated.x, translated.y);
+#endif
         translated.insideView = translated.x >= 0 && translated.y >= 0 && translated.x < width && translated.y < height;
         dispatch([&](IHostEventListener& listener) { listener.onMouseMove(translated); });
     }
@@ -388,6 +396,9 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
                                event.button.button == SDL_BUTTON_MIDDLE ? 2 : event.button.button - 1;
             HostMouseButtonEvent translated{button, event.button.down, event.button.clicks, event.button.x, event.button.y, captured(), time};
             position(translated.x, translated.y);
+#if defined(BF2_IOS_CLIENT)
+            pad.mouseUsed(translated.x, translated.y);
+#endif
             dispatch([&](IHostEventListener& listener) { listener.onMouseButton(translated); });
             break;
         }
@@ -482,6 +493,39 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
                                                    shift ? static_cast<unsigned>(HostModShift) : 0u);
     }
     void scriptQuit() override { ClientHost::instance().requestQuit(); }
+#if defined(BF2_IOS_CLIENT)
+    // The controller's events (ios/IosPad.h), delivered as the keyboard's and mouse's are.
+    void padKey(unsigned char dik, bool down) override
+    {
+        const unsigned mod = modifiers(SDL_GetModState());
+        const HostKeyEvent translated{dik, down, false, mod, ClientHost::tickCountMs()};
+        dispatch([&](IHostEventListener& listener) { listener.onKey(translated); });
+        if (down && (dik == 1 || dik == 15)) text(std::u16string(1, dik == 1 ? char16_t(27) : char16_t(9)), dik, false, mod);
+    }
+    void padButton(int button, bool down, float x, float y) override
+    {
+        const HostMouseButtonEvent translated{button, down, 1, x, y, captured(), ClientHost::tickCountMs()};
+        dispatch([&](IHostEventListener& listener) { listener.onMouseButton(translated); });
+    }
+    void padMotion(float dx, float dy, float x, float y) override
+    {
+        const HostMouseMoveEvent translated{dx, dy, x, y, x >= 0 && y >= 0 && x < width && y < height, captured(),
+                                            ClientHost::tickCountMs()};
+        dispatch([&](IHostEventListener& listener) { listener.onMouseMove(translated); });
+    }
+    void padWheel(int delta) override
+    {
+        const HostMouseWheelEvent translated{delta, captured(), ClientHost::tickCountMs()};
+        dispatch([&](IHostEventListener& listener) { listener.onMouseWheel(translated); });
+    }
+    void padFrame()
+    {
+        updatePads();
+        pad.frame(pads.empty() ? nullptr : pads.front().handle, captured(), width, height, *this);
+        if (width > 0 && height > 0)
+            openbf2ios::setPadPointer(metalView, pad.pointerVisible(), pad.pointerX() / width, pad.pointerY() / height);
+    }
+#endif
 };
 
 ClientHost& ClientHost::instance() { static ClientHost host; return host; }
@@ -608,6 +652,9 @@ bool ClientHost::pumpEvents()
     SDL_Event event;
     while (SDL_PollEvent(&event)) m_impl->event(event);
     m_impl->flushMotion();
+#if defined(BF2_IOS_CLIENT)
+    if (m_impl->window && !m_impl->scripted) m_impl->padFrame();
+#endif
     if (m_impl->scripted) inputscript::inputScript().tick(*m_impl);
     m_impl->updateCursor();
     return m_impl->quit;

@@ -7,6 +7,7 @@
 // Same convention as
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
+#include <cstdio>
 #include "OpenALProvider.h"
 #include "SoundEngineMath.h"
 #include "OpenALSample.h"
@@ -122,7 +123,7 @@ int OpenALProvider::open(const std::string& name)
             close();
             return 2;
         }
-#if defined(__linux__) && defined(BF2_LINUX_CLIENT)
+#if (defined(__linux__) && defined(BF2_LINUX_CLIENT)) || defined(BF2_IOS_CLIENT) // [CHOSEN, not recovered] iOS: OpenAL Soft too
         // [CHOSEN, not recovered] Keep the saved provider indices, but let OpenAL Soft
         // select the native default output instead of a Windows driver name (issue #36).
         m_device = alc_OpenDevice(0);
@@ -132,6 +133,11 @@ int OpenALProvider::open(const std::string& name)
         flags = getOpenALFlags() & ~1;
     }
     setOpenALFlags(flags);
+#if defined(BF2_IOS_CLIENT)
+    // [CHOSEN, not recovered] iOS port: BfSound's trace drops these, so the device result goes to the log.
+    std::fprintf(stderr, "[iOS sound] provider \"%s\": %s\n", name.c_str(),
+                 m_device ? "OpenAL Soft's default output opened" : "no OpenAL device");
+#endif
     if (!m_device)
     {
         g_soundTrace->warning(sndFormat("OpenAL error: Failed to open device %s", name.c_str()), kFile, 111);
@@ -177,6 +183,9 @@ int OpenALProvider::open(const std::string& name)
     g_soundTrace->info(sndFormat("  EAX version: %d", getEaxVersion()), kFile, 178);
     g_soundTrace->info(sndFormat("  Quality Level: %d", g_soundEngineInstance->getQualityLevel()), kFile, 179);
     m_info = p.displayName + " (" + std::string(specifier) + ")";
+#if defined(BF2_IOS_CLIENT)
+    std::fprintf(stderr, "[iOS sound] ready: %s, EAX %d\n", m_info.c_str(), getEaxVersion());
+#endif
     g_soundProperties->set(SoundProperties::UseSourcePool,  p.useSourcePool  ? 1.0f : 0.0f);
     g_soundProperties->set(SoundProperties::Use2dOcclusion, p.use2dOcclusion ? 1.0f : 0.0f);
     if (!checkOpenALError("open device"))
